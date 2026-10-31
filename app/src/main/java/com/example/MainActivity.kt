@@ -1,0 +1,373 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.AddBudgetDialog
+import com.example.ui.components.AddCategoryDialog
+import com.example.ui.components.AddExpenseDialog
+import com.example.ui.components.AddRecurringDialog
+import com.example.ui.components.AppBottomNav
+import com.example.ui.components.AppHeader
+import com.example.ui.components.DeleteConfirmDialog
+import com.example.ui.components.InstallGuideDialog
+import com.example.ui.screens.BudgetScreen
+import com.example.ui.screens.CategoriesScreen
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.RecurringScreen
+import com.example.ui.screens.ReportsScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TransactionsScreen
+import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.viewmodel.ExpenseViewModel
+import com.example.util.AppStrings
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: ExpenseViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val isDark = if (settings.isSystemTheme) false else settings.isDarkMode
+
+            MyApplicationTheme(darkTheme = isDark) {
+                MainAppContent(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+fun MainAppContent(viewModel: ExpenseViewModel) {
+    val expenses by viewModel.allExpenses.collectAsStateWithLifecycle()
+    val categories by viewModel.allCategories.collectAsStateWithLifecycle()
+    val budgets by viewModel.allBudgets.collectAsStateWithLifecycle()
+    val recurring by viewModel.allRecurring.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+
+    val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
+    val dateRangeMode by viewModel.dateRangeMode.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedCategoryFilter by viewModel.selectedCategoryFilter.collectAsStateWithLifecycle()
+    val selectedPaymentFilter by viewModel.selectedPaymentFilter.collectAsStateWithLifecycle()
+    val groupByDay by viewModel.groupByDay.collectAsStateWithLifecycle()
+
+    val showExpenseDialog by viewModel.showExpenseDialog.collectAsStateWithLifecycle()
+    val editingExpense by viewModel.editingExpense.collectAsStateWithLifecycle()
+    val showCategoryDialog by viewModel.showCategoryDialog.collectAsStateWithLifecycle()
+    val editingCategory by viewModel.editingCategory.collectAsStateWithLifecycle()
+    val showBudgetDialog by viewModel.showBudgetDialog.collectAsStateWithLifecycle()
+    val editingBudget by viewModel.editingBudget.collectAsStateWithLifecycle()
+    val showRecurringDialog by viewModel.showRecurringDialog.collectAsStateWithLifecycle()
+    val editingRecurring by viewModel.editingRecurring.collectAsStateWithLifecycle()
+    val deleteConfirmExpense by viewModel.showDeleteConfirm.collectAsStateWithLifecycle()
+    val showInstallDialog by viewModel.showInstallDialog.collectAsStateWithLifecycle()
+
+    // Back handling: If on secondary tab, back button returns to dashboard
+    BackHandler(enabled = currentTab != "dashboard") {
+        viewModel.setTab("dashboard")
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            AppHeader(
+                title = AppStrings.t("app_title", settings.language),
+                currentLanguage = settings.language,
+                currentPeriod = dateRangeMode,
+                isDarkMode = settings.isDarkMode,
+                onToggleTheme = { viewModel.toggleTheme() },
+                onPeriodSelected = { viewModel.setDateRange(it) },
+                onLanguageSelected = { viewModel.setLanguage(it) },
+                onOpenAddExpense = {
+                    viewModel.editingExpense.value = null
+                    viewModel.showExpenseDialog.value = true
+                }
+            )
+        },
+        bottomBar = {
+            AppBottomNav(
+                currentTab = currentTab,
+                onTabSelected = { viewModel.setTab(it) },
+                onOpenAddExpense = {
+                    viewModel.editingExpense.value = null
+                    viewModel.showExpenseDialog.value = true
+                },
+                language = settings.language,
+                modifier = Modifier.navigationBarsPadding()
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            when (currentTab) {
+                "dashboard" -> {
+                    DashboardScreen(
+                        expenses = expenses,
+                        categories = categories,
+                        budgets = budgets,
+                        dateRangeMode = dateRangeMode,
+                        currencySymbol = settings.currencySymbol,
+                        language = settings.language,
+                        onOpenAddExpense = {
+                            viewModel.editingExpense.value = null
+                            viewModel.showExpenseDialog.value = true
+                        },
+                        onEditExpense = { exp ->
+                            viewModel.editingExpense.value = exp
+                            viewModel.showExpenseDialog.value = true
+                        },
+                        onDuplicateExpense = { exp ->
+                            viewModel.duplicateExpense(exp)
+                        },
+                        onDeleteExpense = { exp ->
+                            viewModel.showDeleteConfirm.value = exp
+                        },
+                        onNavigateToTab = { tab ->
+                            viewModel.setTab(tab)
+                        }
+                    )
+                }
+
+                "transactions" -> {
+                    TransactionsScreen(
+                        expenses = expenses,
+                        categories = categories,
+                        searchQuery = searchQuery,
+                        selectedCategoryFilter = selectedCategoryFilter,
+                        selectedPaymentFilter = selectedPaymentFilter,
+                        groupByDay = groupByDay,
+                        currencySymbol = settings.currencySymbol,
+                        language = settings.language,
+                        onSearchChange = { viewModel.setSearchQuery(it) },
+                        onCategoryFilterChange = { viewModel.setCategoryFilter(it) },
+                        onPaymentFilterChange = { viewModel.setPaymentFilter(it) },
+                        onToggleGroupByDay = { viewModel.toggleGroupByDay() },
+                        onEditExpense = { exp ->
+                            viewModel.editingExpense.value = exp
+                            viewModel.showExpenseDialog.value = true
+                        },
+                        onDuplicateExpense = { exp ->
+                            viewModel.duplicateExpense(exp)
+                        },
+                        onDeleteExpense = { exp ->
+                            viewModel.showDeleteConfirm.value = exp
+                        },
+                        onOpenAddExpense = {
+                            viewModel.editingExpense.value = null
+                            viewModel.showExpenseDialog.value = true
+                        }
+                    )
+                }
+
+                "reports", "analytics" -> {
+                    ReportsScreen(
+                        expenses = expenses,
+                        categories = categories,
+                        currencySymbol = settings.currencySymbol,
+                        language = settings.language
+                    )
+                }
+
+                "budgets" -> {
+                    BudgetScreen(
+                        budgets = budgets,
+                        categories = categories,
+                        expenses = expenses,
+                        currencySymbol = settings.currencySymbol,
+                        language = settings.language,
+                        onOpenAddBudget = {
+                            viewModel.editingBudget.value = null
+                            viewModel.showBudgetDialog.value = true
+                        },
+                        onEditBudget = { b ->
+                            viewModel.editingBudget.value = b
+                            viewModel.showBudgetDialog.value = true
+                        },
+                        onDeleteBudget = { id ->
+                            viewModel.deleteBudget(id)
+                        }
+                    )
+                }
+
+                "categories" -> {
+                    CategoriesScreen(
+                        categories = categories,
+                        language = settings.language,
+                        onOpenAddCategory = {
+                            viewModel.editingCategory.value = null
+                            viewModel.showCategoryDialog.value = true
+                        },
+                        onEditCategory = { cat ->
+                            viewModel.editingCategory.value = cat
+                            viewModel.showCategoryDialog.value = true
+                        },
+                        onArchiveCategory = { id, archived ->
+                            viewModel.setCategoryArchived(id, archived)
+                        },
+                        onDeleteCategory = { id ->
+                            viewModel.deleteCategory(id)
+                        }
+                    )
+                }
+
+                "recurring" -> {
+                    RecurringScreen(
+                        recurringItems = recurring,
+                        categories = categories,
+                        currencySymbol = settings.currencySymbol,
+                        language = settings.language,
+                        onOpenAddRecurring = {
+                            viewModel.editingRecurring.value = null
+                            viewModel.showRecurringDialog.value = true
+                        },
+                        onRecordNow = { item ->
+                            viewModel.recordRecurringNow(item)
+                        },
+                        onEditRecurring = { item ->
+                            viewModel.editingRecurring.value = item
+                            viewModel.showRecurringDialog.value = true
+                        },
+                        onDeleteRecurring = { id ->
+                            viewModel.deleteRecurring(id)
+                        }
+                    )
+                }
+
+                "settings" -> {
+                    SettingsScreen(
+                        currentCurrencyCode = settings.currencyCode,
+                        currentCurrencySymbol = settings.currencySymbol,
+                        currentLanguage = settings.language,
+                        isDarkMode = settings.isDarkMode,
+                        onToggleTheme = { viewModel.toggleTheme() },
+                        onCurrencyChange = { code, symbol ->
+                            viewModel.setCurrency(code, symbol)
+                        },
+                        onLanguageChange = { lang ->
+                            viewModel.setLanguage(lang)
+                        },
+                        onNavigateToTab = { tab ->
+                            viewModel.setTab(tab)
+                        },
+                        onOpenInstallGuide = {
+                            viewModel.showInstallDialog.value = true
+                        },
+                        onResetDemoData = {
+                            viewModel.resetDemoData()
+                        },
+                        onWipeAllData = {
+                            viewModel.wipeAllData()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    // Dialogs
+    AddExpenseDialog(
+        isOpen = showExpenseDialog,
+        onClose = {
+            viewModel.showExpenseDialog.value = false
+            viewModel.editingExpense.value = null
+        },
+        categories = categories,
+        currencySymbol = settings.currencySymbol,
+        language = settings.language,
+        editingExpense = editingExpense,
+        onSave = { amount, categoryId, subcategoryId, description, expenseDate, expenseTime, paymentMethod, notes, existingId ->
+            viewModel.saveExpense(
+                amount, categoryId, subcategoryId, description,
+                expenseDate, expenseTime, paymentMethod, notes, existingId
+            )
+        }
+    )
+
+    AddCategoryDialog(
+        isOpen = showCategoryDialog,
+        onClose = {
+            viewModel.showCategoryDialog.value = false
+            viewModel.editingCategory.value = null
+        },
+        language = settings.language,
+        editingCategory = editingCategory,
+        onSave = { id, name, nameBn, colorHex, icon, subcategories, isExisting ->
+            viewModel.saveCategory(id, name, nameBn, colorHex, icon, subcategories, isExisting)
+        }
+    )
+
+    AddBudgetDialog(
+        isOpen = showBudgetDialog,
+        onClose = {
+            viewModel.showBudgetDialog.value = false
+            viewModel.editingBudget.value = null
+        },
+        categories = categories,
+        currencySymbol = settings.currencySymbol,
+        language = settings.language,
+        editingBudget = editingBudget,
+        onSave = { budgetType, categoryId, amount, periodStart, periodEnd, warningThreshold, existingId ->
+            viewModel.saveBudget(
+                budgetType, categoryId, amount, periodStart, periodEnd, warningThreshold, existingId
+            )
+        }
+    )
+
+    AddRecurringDialog(
+        isOpen = showRecurringDialog,
+        onClose = {
+            viewModel.showRecurringDialog.value = false
+            viewModel.editingRecurring.value = null
+        },
+        categories = categories,
+        currencySymbol = settings.currencySymbol,
+        language = settings.language,
+        editingRecurring = editingRecurring,
+        onSave = { title, amount, categoryId, paymentMethod, frequency, dayOfMonth, notes, existingId ->
+            viewModel.saveRecurring(
+                title, amount, categoryId, paymentMethod, frequency, dayOfMonth, notes, existingId
+            )
+        }
+    )
+
+    DeleteConfirmDialog(
+        expense = deleteConfirmExpense,
+        language = settings.language,
+        currencySymbol = settings.currencySymbol,
+        onConfirm = {
+            deleteConfirmExpense?.let { viewModel.deleteExpense(it.id) }
+        },
+        onDismiss = {
+            viewModel.showDeleteConfirm.value = null
+        }
+    )
+
+    InstallGuideDialog(
+        isOpen = showInstallDialog,
+        onClose = {
+            viewModel.showInstallDialog.value = false
+        },
+        language = settings.language
+    )
+}
