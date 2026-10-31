@@ -8,7 +8,7 @@ object CategoryDefaults {
             nameBn = "মুদি ও কাঁচাবাজার",
             icon = "ShoppingCart",
             colorHex = "#10B981",
-            subcategoriesJson = "Vegetables,Grocery Shopping,Fish & Meat,Rice & Grains,Fruits,Cooking Oil,Household Items",
+            subcategoriesJson = "Vegetables,Fruits,Rice, Wheat & Grains,Grocery Shopping,Household Items,Other Groceries",
             isDefault = true,
             sortOrder = 1
         ),
@@ -18,7 +18,7 @@ object CategoryDefaults {
             nameBn = "দুধ ও ডেইরি পণ্য",
             icon = "Milk",
             colorHex = "#06B6D4",
-            subcategoriesJson = "Milk,Curd,Sweets,Butter & Ghee,Cheese",
+            subcategoriesJson = "Milk,Curd,Paneer,Butter & Cheese,Other Dairy Products",
             isDefault = true,
             sortOrder = 2
         ),
@@ -38,7 +38,7 @@ object CategoryDefaults {
             nameBn = "যাতায়াত ও ভাড়া",
             icon = "Fuel",
             colorHex = "#F59E0B",
-            subcategoriesJson = "Petrol,Auto & Taxi,Bus Fare,Metro/Train,Bike/Car Maintenance",
+            subcategoriesJson = "Petrol,Diesel,CNG,Public Transport,Auto & Taxi,Bus & Train,Vehicle Maintenance,Parking & Tolls",
             isDefault = true,
             sortOrder = 4
         ),
@@ -48,7 +48,7 @@ object CategoryDefaults {
             nameBn = "বিদ্যুৎ ও ইউটিলিটি বিল",
             icon = "Zap",
             colorHex = "#EF4444",
-            subcategoriesJson = "Electricity Bill,Mobile Recharge,Internet & Wi-Fi,Gas Bill,Water Bill,DTH/Cable",
+            subcategoriesJson = "Electricity Bill,Water Bill,Mobile Recharge,Phone Bill,Internet & Wi-Fi,LPG Gas,Other Utility Bills",
             isDefault = true,
             sortOrder = 5
         ),
@@ -58,7 +58,7 @@ object CategoryDefaults {
             nameBn = "বাড়ি ভাড়া ও ঘর",
             icon = "Home",
             colorHex = "#8B5CF6",
-            subcategoriesJson = "House Rent,Home Repair,Furniture,Maid/Help,Pest Control",
+            subcategoriesJson = "House Rent,Home Repairs,Furniture,Cleaning Supplies,Other Home Expenses",
             isDefault = true,
             sortOrder = 6
         ),
@@ -78,7 +78,7 @@ object CategoryDefaults {
             nameBn = "চিকিৎসা ও ওষুধ",
             icon = "HeartPulse",
             colorHex = "#14B8A6",
-            subcategoriesJson = "Medicines,Doctor Fee,Medical Tests,Hospital Care,Vitamins",
+            subcategoriesJson = "Medicines,Doctor Consultation,Medical Tests,Hospital Expenses,Other Healthcare",
             isDefault = true,
             sortOrder = 8
         ),
@@ -88,7 +88,7 @@ object CategoryDefaults {
             nameBn = "শিক্ষা ও বইপত্র",
             icon = "GraduationCap",
             colorHex = "#3B82F6",
-            subcategoriesJson = "School/College Fees,Books & Notes,Tution,Courses,Exam Fees",
+            subcategoriesJson = "School Fees,Books & Stationery,Courses,Other Education",
             isDefault = true,
             sortOrder = 9
         ),
@@ -98,17 +98,17 @@ object CategoryDefaults {
             nameBn = "বিনোদন ও আড্ডা",
             icon = "Film",
             colorHex = "#A855F7",
-            subcategoriesJson = "Movies,OTT Subscriptions,Outing,Gaming,Events",
+            subcategoriesJson = "Movies,Subscriptions,Outings,Hobbies,Other Entertainment",
             isDefault = true,
             sortOrder = 10
         ),
         CategoryEntity(
             id = "cat_travel",
-            name = "Travel & Trips",
+            name = "Travel",
             nameBn = "ভ্রমণ ও ট্যুর",
             icon = "Plane",
             colorHex = "#0284C7",
-            subcategoriesJson = "Bus/Train Tickets,Hotel Booking,Sightseeing,Vacation Food",
+            subcategoriesJson = "Hotel,Flights,Train Tickets,Local Travel,Other Travel",
             isDefault = true,
             sortOrder = 11
         ),
@@ -118,7 +118,7 @@ object CategoryDefaults {
             nameBn = "পরিবার ও সাহায্য",
             icon = "Users",
             colorHex = "#E11D48",
-            subcategoriesJson = "Gifts,Donation/Zakat,Family Expense,Pocket Money",
+            subcategoriesJson = "Gifts,Personal Expenses,Family Expenses,Donations,Other Personal Expenses",
             isDefault = true,
             sortOrder = 12
         ),
@@ -128,7 +128,7 @@ object CategoryDefaults {
             nameBn = "অন্যান্য খরচ",
             icon = "CircleDollarSign",
             colorHex = "#64748B",
-            subcategoriesJson = "Miscellaneous,Emergency,Unplanned",
+            subcategoriesJson = "Miscellaneous,Unclassified Expenses",
             isDefault = true,
             sortOrder = 13
         )

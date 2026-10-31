@@ -850,7 +850,11 @@ fun DashboardScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.clickable { onNavigateToTab("categories") }
+                            modifier = Modifier
+                                .testTag("all_categories_button")
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onNavigateToTab("categories") }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = "All Categories",

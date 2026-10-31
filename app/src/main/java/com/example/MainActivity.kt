@@ -87,10 +87,12 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            AppHeader(
-                title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
-                isDarkMode = isDark
-            )
+            if (currentTab != "categories") {
+                AppHeader(
+                    title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
+                    isDarkMode = isDark
+                )
+            }
         },
         bottomBar = {
             AppBottomNav(
@@ -209,7 +211,10 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
                 "categories" -> {
                     CategoriesScreen(
                         categories = categories,
+                        expenses = expenses,
+                        currencySymbol = settings.currencySymbol,
                         language = settings.language,
+                        onBack = { viewModel.setTab("dashboard") },
                         onOpenAddCategory = {
                             viewModel.editingCategory.value = null
                             viewModel.showCategoryDialog.value = true
