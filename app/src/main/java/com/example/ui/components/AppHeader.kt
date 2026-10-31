@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -65,7 +65,9 @@ fun AppHeader(
     )
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding(), // Ensures gap from top status bar and camera notch
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 2.dp,
         shadowElevation = 3.dp
@@ -73,7 +75,8 @@ fun AppHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 10.dp) // Gentle comfortable gap from status bar
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -93,7 +96,7 @@ fun AppHeader(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "৳",
+                            text = "₹",
                             color = Color.White,
                             fontWeight = FontWeight.Black,
                             fontSize = 20.sp

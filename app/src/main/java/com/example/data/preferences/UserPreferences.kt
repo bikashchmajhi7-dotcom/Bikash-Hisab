@@ -7,9 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class AppSettings(
-    val currencyCode: String = "BDT",
-    val currencySymbol: String = "৳",
-    val language: String = "en", // default English
+    val currencyCode: String = "INR",
+    val currencySymbol: String = "₹",
+    val language: String = "en", // default English, configurable in Settings
     val isDarkMode: Boolean = false,
     val isSystemTheme: Boolean = false
 )
@@ -22,8 +22,8 @@ class UserPreferences(context: Context) {
 
     private fun loadSettings(): AppSettings {
         return AppSettings(
-            currencyCode = prefs.getString("currency_code", "BDT") ?: "BDT",
-            currencySymbol = prefs.getString("currency_symbol", "৳") ?: "৳",
+            currencyCode = prefs.getString("currency_code", "INR") ?: "INR",
+            currencySymbol = prefs.getString("currency_symbol", "₹") ?: "₹",
             language = prefs.getString("app_language", "en") ?: "en",
             isDarkMode = prefs.getBoolean("is_dark_mode", false),
             isSystemTheme = prefs.getBoolean("is_system_theme", false)
