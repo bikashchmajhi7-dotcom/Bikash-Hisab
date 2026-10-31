@@ -89,16 +89,7 @@ fun MainAppContent(viewModel: ExpenseViewModel) {
         topBar = {
             AppHeader(
                 title = AppStrings.t("app_title", settings.language),
-                currentLanguage = settings.language,
-                currentPeriod = dateRangeMode,
-                isDarkMode = settings.isDarkMode,
-                onToggleTheme = { viewModel.toggleTheme() },
-                onPeriodSelected = { viewModel.setDateRange(it) },
-                onLanguageSelected = { viewModel.setLanguage(it) },
-                onOpenAddExpense = {
-                    viewModel.editingExpense.value = null
-                    viewModel.showExpenseDialog.value = true
-                }
+                currentLanguage = settings.language
             )
         },
         bottomBar = {
@@ -129,6 +120,7 @@ fun MainAppContent(viewModel: ExpenseViewModel) {
                         dateRangeMode = dateRangeMode,
                         currencySymbol = settings.currencySymbol,
                         language = settings.language,
+                        onPeriodSelected = { viewModel.setDateRange(it) },
                         onOpenAddExpense = {
                             viewModel.editingExpense.value = null
                             viewModel.showExpenseDialog.value = true

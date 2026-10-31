@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
@@ -34,6 +35,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,7 +44,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +69,14 @@ import com.example.ui.theme.OnEmeraldContainer
 import com.example.ui.theme.RoseExpense
 import com.example.util.AppFormatters
 import com.example.util.AppStrings
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+data class WeeklyTrendBucket(
+    val label: String,
+    val amount: Double
+)
 
 @Composable
 fun DashboardScreen(
@@ -72,6 +86,7 @@ fun DashboardScreen(
     dateRangeMode: String,
     currencySymbol: String,
     language: String,
+    onPeriodSelected: (String) -> Unit,
     onOpenAddExpense: () -> Unit,
     onEditExpense: (ExpenseEntity) -> Unit,
     onDuplicateExpense: (ExpenseEntity) -> Unit,
@@ -80,6 +95,18 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
+    var periodMenuExpanded by remember { mutableStateOf(false) }
+
+    val periods = listOf(
+        "today" to "Today",
+        "yesterday" to "Yesterday",
+        "this_week" to "This Week",
+        "this_month" to "This Month",
+        "last_month" to "Last Month",
+        "this_quarter" to "This Quarter",
+        "this_year" to "This Year",
+        "all_time" to "All Time"
+    )
 
     // Date range bounds
     val todayBounds = remember { AppFormatters.getDateBounds("today") }
@@ -139,16 +166,30 @@ fun DashboardScreen(
     val budgetPercent = if (monthlyBudgetAmount > 0) (thisMonthTotal / monthlyBudgetAmount * 100).toInt() else 0
     val budgetRemaining = (monthlyBudgetAmount - thisMonthTotal).coerceAtLeast(0.0)
 
-    // Daily Trend points
-    val dailyTrendMap = remember(periodExpenses) {
-        val map = mutableMapOf<String, Double>()
-        periodExpenses.forEach { exp ->
-            map[exp.expenseDate] = (map[exp.expenseDate] ?: 0.0) + exp.amount
+    // 7-Day Spaced Intervals for the Trend Chart
+    val trendBuckets = remember(expenses) {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val displaySdf = SimpleDateFormat("dd MMM", Locale.US)
+        val buckets = mutableListOf<WeeklyTrendBucket>()
+
+        // 5 intervals of 7 days apart (35 days backwards to today)
+        for (i in 4 downTo 0) {
+            val endCal = Calendar.getInstance()
+            endCal.add(Calendar.DAY_OF_YEAR, -i * 7)
+            val startCal = Calendar.getInstance()
+            startCal.add(Calendar.DAY_OF_YEAR, -(i * 7 + 6))
+
+            val startStr = sdf.format(startCal.time)
+            val endStr = sdf.format(endCal.time)
+            val label = displaySdf.format(endCal.time) // Date marker spaced 7 days apart
+
+            val total = expenses.filter { it.expenseDate in startStr..endStr }.sumOf { it.amount }
+            buckets.add(WeeklyTrendBucket(label = label, amount = total))
         }
-        map.entries.sortedBy { it.key }.takeLast(7)
+        buckets
     }
-    val maxDailyAmount = remember(dailyTrendMap) {
-        (dailyTrendMap.maxOfOrNull { it.value } ?: 1.0).coerceAtLeast(1.0)
+    val maxBucketAmount = remember(trendBuckets) {
+        (trendBuckets.maxOfOrNull { it.amount } ?: 1.0).coerceAtLeast(1.0)
     }
 
     LazyColumn(
@@ -159,7 +200,7 @@ fun DashboardScreen(
     ) {
         item {
             Spacer(modifier = Modifier.height(4.dp))
-            // Big Hero Spending Banner
+            // Big Hero Spending Banner with Period Dropdown moved inside
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -174,38 +215,102 @@ fun DashboardScreen(
                         Text(
                             text = when (dateRangeMode) {
                                 "today" -> "Today's Total Spend"
+                                "yesterday" -> "Yesterday's Spend"
                                 "this_week" -> "This Week's Total Spend"
                                 "this_month" -> "This Month's Total Spend"
+                                "last_month" -> "Last Month's Total Spend"
                                 "this_quarter" -> "This Quarter's Total Spend"
                                 "this_year" -> "This Year's Total Spend"
                                 else -> "All-Time Total Spend"
                             },
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             color = EmeraldContainer,
                             fontWeight = FontWeight.Bold
+                        )
+
+                        // Period Selector Dropdown right in the empty space of this box as requested
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.2f))
+                                    .clickable { periodMenuExpanded = true }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DateRange,
+                                    contentDescription = "Select Period",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = Color.White
+                                )
+                                Text(
+                                    text = when (dateRangeMode) {
+                                        "today" -> "Today"
+                                        "yesterday" -> "Yesterday"
+                                        "this_week" -> "This Week"
+                                        "this_month" -> "This Month"
+                                        "last_month" -> "Last Month"
+                                        "this_quarter" -> "This Quarter"
+                                        "this_year" -> "This Year"
+                                        else -> "All Time"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = Color.White
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = periodMenuExpanded,
+                                onDismissRequest = { periodMenuExpanded = false }
+                            ) {
+                                periods.forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            onPeriodSelected(key)
+                                            periodMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Text(
+                            text = AppFormatters.formatAmount(periodTotal, currencySymbol, showDecimals = true),
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
                         )
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Color.White.copy(alpha = 0.15f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = "${periodExpenses.size} Transactions",
                                 fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = AppFormatters.formatAmount(periodTotal, currencySymbol, showDecimals = true),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White
-                    )
 
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -408,8 +513,8 @@ fun DashboardScreen(
             }
         }
 
-        // Daily Trend Visualization Bar Chart
-        if (dailyTrendMap.isNotEmpty()) {
+        // Daily Spending Trend with 7-Day Intervals (সাতদিন অন্তর অন্তর)
+        if (trendBuckets.isNotEmpty()) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -428,7 +533,7 @@ fun DashboardScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Last 7 days",
+                                text = "7-day intervals",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -439,18 +544,18 @@ fun DashboardScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(120.dp),
+                                .height(125.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Bottom
                         ) {
-                            dailyTrendMap.forEach { entry ->
-                                val barHeightRatio = (entry.value / maxDailyAmount).toFloat().coerceIn(0.1f, 1f)
+                            trendBuckets.forEach { bucket ->
+                                val barHeightRatio = (bucket.amount / maxBucketAmount).toFloat().coerceIn(0.08f, 1f)
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
-                                        text = "${entry.value.toInt()}",
+                                        text = "${bucket.amount.toInt()}",
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -458,15 +563,16 @@ fun DashboardScreen(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Box(
                                         modifier = Modifier
-                                            .width(18.dp)
+                                            .width(22.dp)
                                             .height((barHeightRatio * 80).dp)
                                             .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                                             .background(EmeraldPrimary)
                                     )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = entry.key.takeLast(5),
-                                        fontSize = 9.sp,
+                                        text = bucket.label,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
