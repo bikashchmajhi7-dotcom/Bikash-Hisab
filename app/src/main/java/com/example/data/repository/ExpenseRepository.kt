@@ -113,39 +113,37 @@ class ExpenseRepository(private val database: AppDatabase) {
         val pDate2 = "$pastYear-$pastMonth-01"
 
         val demoExpenses = listOf(
-            // Top recent transactions shown in screenshot
-            ExpenseEntity(amount = 280.0, categoryId = "cat_groceries", subcategoryId = "Vegetables", description = "Fresh vegetables from local market", expenseDate = d29, expenseTime = "09:15", paymentMethod = "Cash"),
-            ExpenseEntity(amount = 60.0, categoryId = "cat_food", subcategoryId = "Tea & Coffee", description = "Morning Chai & Bun Maska at Irani Cafe", expenseDate = d29, expenseTime = "08:30", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 66.0, categoryId = "cat_dairy", subcategoryId = "Fresh Milk", description = "Amul Taaza Milk 1 Litre pouch", expenseDate = d29, expenseTime = "07:45", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 440.0, categoryId = "cat_food", subcategoryId = "Dinner", description = "Dinner delivery from Biryani Blues", expenseDate = d28, expenseTime = "20:30", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 1500.0, categoryId = "cat_fuel", subcategoryId = "Petrol/Fuel", description = "Petrol top-up at Indian Oil", expenseDate = d28, expenseTime = "17:15", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 349.0, categoryId = "cat_bills", subcategoryId = "Mobile Recharge", description = "Jio 84-day prepaid plan recharge", expenseDate = d28, expenseTime = "12:00", paymentMethod = "UPI"),
+            // Top 15 transactions exactly shown in reference screenshot
+            ExpenseEntity(amount = 280.0, categoryId = "cat_groceries", subcategoryId = "Vegetables", description = "Fresh vegetables from local Mandi", expenseDate = d29, expenseTime = "09:00", paymentMethod = "Cash"),
+            ExpenseEntity(amount = 60.0, categoryId = "cat_food", subcategoryId = "Tea & Coffee", description = "Morning Chai & Bun Maska at Irani Cafe", expenseDate = d29, expenseTime = "08:15", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 66.0, categoryId = "cat_dairy", subcategoryId = "Milk", description = "Amul Taaza Milk 1 Litre pouch", expenseDate = d29, expenseTime = "07:30", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 440.0, categoryId = "cat_food", subcategoryId = "Food Delivery", description = "Dinner delivery from Biryani Blues", expenseDate = d28, expenseTime = "20:45", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 1500.0, categoryId = "cat_fuel", subcategoryId = "Petrol", description = "Petrol top-up at Indian Oil", expenseDate = d28, expenseTime = "18:40", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 349.0, categoryId = "cat_bills", subcategoryId = "Mobile Recharge", description = "Jio 84-day prepaid plan recharge", expenseDate = d28, expenseTime = "11:20", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 220.0, categoryId = "cat_food", subcategoryId = "Snacks", description = "Evening Samosa and Kachori with Chai", expenseDate = d27, expenseTime = "17:15", paymentMethod = "Cash"),
+            ExpenseEntity(amount = 3250.0, categoryId = "cat_groceries", subcategoryId = "Grocery Shopping", description = "Monthly pantry restocking at D-Mart", expenseDate = d27, expenseTime = "16:30", paymentMethod = "Debit Card"),
+            ExpenseEntity(amount = 1850.0, categoryId = "cat_shopping", subcategoryId = "Clothing", description = "Cotton kurtas from FabIndia festival sale", expenseDate = d25, expenseTime = "19:00", paymentMethod = "Credit Card"),
+            ExpenseEntity(amount = 850.0, categoryId = "cat_healthcare", subcategoryId = "Medicines", description = "Apollo Pharmacy monthly vitamins & meds", expenseDate = d25, expenseTime = "14:10", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 180.0, categoryId = "cat_fuel", subcategoryId = "Auto & Taxi", description = "Ola auto ride to metro station", expenseDate = d20, expenseTime = "19:45", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 750.0, categoryId = "cat_entertainment", subcategoryId = "Movies", description = "Weekend IMAX movie tickets at PVR", expenseDate = d20, expenseTime = "15:00", paymentMethod = "Credit Card"),
+            ExpenseEntity(amount = 650.0, categoryId = "cat_education", subcategoryId = "Books & Stationery", description = "System Design Interview book and notebook", expenseDate = d15, expenseTime = "12:30", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 999.0, categoryId = "cat_bills", subcategoryId = "Internet & Wi-Fi", description = "Airtel Xstream Fiber broadband 200 Mbps", expenseDate = d15, expenseTime = "10:00", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 2840.0, categoryId = "cat_bills", subcategoryId = "Electricity Bill", description = "State Power DISCOM electricity bill", expenseDate = d10, expenseTime = "11:00", paymentMethod = "Bank Transfer"),
 
-            // Previous days of the month
-            ExpenseEntity(amount = 1250.0, categoryId = "cat_groceries", subcategoryId = "Supermarket", description = "Weekly Grocery essentials from DMart", expenseDate = d27, expenseTime = "19:00", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 1850.0, categoryId = "cat_shopping", subcategoryId = "Clothes", description = "Festive casual wear shopping", expenseDate = d25, expenseTime = "16:45", paymentMethod = "Credit Card"),
-            ExpenseEntity(amount = 22000.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Monthly Apartment Rent Payment", expenseDate = d01, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
-            ExpenseEntity(amount = 2650.0, categoryId = "cat_bills", subcategoryId = "Electricity Bill", description = "State Electricity Board power bill", expenseDate = d05, expenseTime = "11:30", paymentMethod = "Net Banking"),
-            ExpenseEntity(amount = 1199.0, categoryId = "cat_bills", subcategoryId = "Internet & Wi-Fi", description = "High-speed Fiber Broadband bill", expenseDate = d10, expenseTime = "14:10", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 1090.0, categoryId = "cat_bills", subcategoryId = "Piped Gas", description = "City Gas piped cooking bill", expenseDate = d15, expenseTime = "15:20", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 2000.0, categoryId = "cat_groceries", subcategoryId = "Dry Fruits & Grains", description = "Dry fruits & premium basmati rice", expenseDate = d20, expenseTime = "18:00", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 180.0, categoryId = "cat_fuel", subcategoryId = "Metro / Auto", description = "City metro transit recharge", expenseDate = d20, expenseTime = "08:50", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 470.0, categoryId = "cat_food", subcategoryId = "Lunch", description = "Lunch with team at cafeteria", expenseDate = d15, expenseTime = "13:20", paymentMethod = "UPI"),
-
-            // Additional historic transactions to reach 28 total records & ₹1,42,384 all-time
+            // 13 additional records (Page 2) completing 28 total records & ₹1,42,384 total
+            ExpenseEntity(amount = 22000.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Apartment Monthly Rent Payment", expenseDate = d01, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
             ExpenseEntity(amount = 22000.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Previous Month Apartment Rent", expenseDate = pDate2, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
-            ExpenseEntity(amount = 22000.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Quarterly Apartment Rent", expenseDate = pDate1, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
-            ExpenseEntity(amount = 15000.0, categoryId = "cat_shopping", subcategoryId = "Electronics", description = "Work monitor & wireless keyboard", expenseDate = pDate1, expenseTime = "16:00", paymentMethod = "Credit Card"),
-            ExpenseEntity(amount = 12000.0, categoryId = "cat_healthcare", subcategoryId = "Medical Tests", description = "Annual family medical checkup", expenseDate = pDate1, expenseTime = "11:00", paymentMethod = "Debit Card"),
-            ExpenseEntity(amount = 8000.0, categoryId = "cat_groceries", subcategoryId = "Pantry Bulk", description = "Quarterly whole spices & staples", expenseDate = pDate2, expenseTime = "15:00", paymentMethod = "Debit Card"),
-            ExpenseEntity(amount = 6000.0, categoryId = "cat_travel", subcategoryId = "Flight Tickets", description = "Weekend visit flight tickets", expenseDate = pDate2, expenseTime = "18:00", paymentMethod = "Credit Card"),
-            ExpenseEntity(amount = 5000.0, categoryId = "cat_education", subcategoryId = "Courses", description = "Professional Android Certification Course", expenseDate = pDate1, expenseTime = "14:00", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 3500.0, categoryId = "cat_fuel", subcategoryId = "Maintenance", description = "Vehicle comprehensive servicing & oil change", expenseDate = pDate2, expenseTime = "12:00", paymentMethod = "Debit Card"),
-            ExpenseEntity(amount = 4500.0, categoryId = "cat_entertainment", subcategoryId = "Subscriptions", description = "Annual OTT streaming family pack", expenseDate = pDate2, expenseTime = "19:00", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 3000.0, categoryId = "cat_family", subcategoryId = "Gifts", description = "Family anniversary celebration gift", expenseDate = pDate1, expenseTime = "20:00", paymentMethod = "UPI"),
-            ExpenseEntity(amount = 2500.0, categoryId = "cat_food", subcategoryId = "Family Dinner", description = "Weekend family dinner at restaurant", expenseDate = pDate2, expenseTime = "21:00", paymentMethod = "Credit Card"),
-            ExpenseEntity(amount = 1500.0, categoryId = "cat_bills", subcategoryId = "Water & Maintenance", description = "Society maintenance charges", expenseDate = pDate2, expenseTime = "10:30", paymentMethod = "Net Banking"),
-            ExpenseEntity(amount = 500.0, categoryId = "cat_other", subcategoryId = "Miscellaneous", description = "Courier and postal fees", expenseDate = pDate1, expenseTime = "11:45", paymentMethod = "Cash")
+            ExpenseEntity(amount = 22000.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Quarterly Apartment Advance Rent", expenseDate = pDate1, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
+            ExpenseEntity(amount = 16500.0, categoryId = "cat_shopping", subcategoryId = "Electronics", description = "Work monitor & wireless keyboard set", expenseDate = pDate1, expenseTime = "16:00", paymentMethod = "Credit Card"),
+            ExpenseEntity(amount = 12000.0, categoryId = "cat_healthcare", subcategoryId = "Medical Tests", description = "Comprehensive full body health checkup", expenseDate = pDate1, expenseTime = "11:00", paymentMethod = "Debit Card"),
+            ExpenseEntity(amount = 8500.0, categoryId = "cat_groceries", subcategoryId = "Grocery Shopping", description = "Quarterly whole spices & staples restocking", expenseDate = pDate2, expenseTime = "15:00", paymentMethod = "Debit Card"),
+            ExpenseEntity(amount = 6200.0, categoryId = "cat_travel", subcategoryId = "Flight Tickets", description = "Family homecoming roundtrip tickets", expenseDate = pDate2, expenseTime = "18:00", paymentMethod = "Credit Card"),
+            ExpenseEntity(amount = 5000.0, categoryId = "cat_education", subcategoryId = "Courses", description = "Professional Android Architect masterclass", expenseDate = pDate1, expenseTime = "14:00", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 4500.0, categoryId = "cat_entertainment", subcategoryId = "OTT Subscriptions", description = "Annual family OTT streaming subscriptions", expenseDate = pDate2, expenseTime = "19:00", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 3800.0, categoryId = "cat_fuel", subcategoryId = "Car Maintenance", description = "Vehicle comprehensive service & engine oil", expenseDate = pDate2, expenseTime = "12:00", paymentMethod = "Debit Card"),
+            ExpenseEntity(amount = 3500.0, categoryId = "cat_family", subcategoryId = "Gifts", description = "Family anniversary gift & sweets package", expenseDate = pDate1, expenseTime = "20:00", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 1600.0, categoryId = "cat_bills", subcategoryId = "Maintenance", description = "Residential society quarterly maintenance", expenseDate = pDate2, expenseTime = "10:30", paymentMethod = "Bank Transfer"),
+            ExpenseEntity(amount = 500.0, categoryId = "cat_other", subcategoryId = "Miscellaneous", description = "Courier, postal and notary document fees", expenseDate = pDate1, expenseTime = "11:45", paymentMethod = "Cash")
         )
 
         expenseDao.insertAll(demoExpenses)

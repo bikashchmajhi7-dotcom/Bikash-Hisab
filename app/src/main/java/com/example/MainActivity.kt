@@ -88,7 +88,7 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
         modifier = Modifier.fillMaxSize(),
         topBar = {
             AppHeader(
-                title = if (currentTab == "dashboard") "Dashboard" else AppStrings.t(currentTab, settings.language),
+                title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
                 isDarkMode = isDark
             )
         },
@@ -100,8 +100,7 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
                     viewModel.editingExpense.value = null
                     viewModel.showExpenseDialog.value = true
                 },
-                isDarkMode = isDark,
-                modifier = Modifier.navigationBarsPadding()
+                isDarkMode = isDark
             )
         }
     ) { innerPadding ->

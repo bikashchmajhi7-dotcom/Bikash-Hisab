@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -175,7 +176,7 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Light & Dark Theme Toggle Card (Interactive & Working)
+        // 2. Light & Dark Theme Toggle (Compact Icon Selector)
         item {
             Card(
                 modifier = Modifier
@@ -184,128 +185,113 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = cardBg)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isDarkMode) Color(0xFF131D30) else Color(0xFFE2E8F0)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isDarkMode) Color(0xFF131D30) else Color(0xFFE2E8F0)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
-                                    contentDescription = null,
-                                    tint = if (isDarkMode) MintPrimary else Color(0xFFD97706),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = AppStrings.t("theme_setting", currentLanguage),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary
-                                )
-                                Text(
-                                    text = if (isDarkMode) "Dark Mode Active (Obsidian Emerald)" else "Light Mode Active (Clean Modern)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textSecondary
-                                )
-                            }
+                            Icon(
+                                imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                contentDescription = null,
+                                tint = if (isDarkMode) MintPrimary else Color(0xFFD97706),
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
-
-                        Switch(
-                            checked = isDarkMode,
-                            onCheckedChange = { onToggleTheme() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MintPrimary,
-                                checkedTrackColor = Color(0xFF064E3B),
-                                uncheckedThumbColor = Color(0xFF00966D),
-                                uncheckedTrackColor = Color(0xFFD1FAE5)
-                            ),
-                            modifier = Modifier.testTag("theme_switch")
-                        )
+                        Column {
+                            Text(
+                                text = AppStrings.t("theme_setting", currentLanguage),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
+                            Text(
+                                text = if (isDarkMode) "Dark (Obsidian)" else "Light Mode",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = textSecondary
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Explicit Mode Selectors: [ Dark Mode ] [ Light Mode ]
+                    // Compact Icon Buttons: [ 🌙 ] [ ☀️ ]
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Dark mode button
+                        // Dark mode small icon button
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDarkMode) MintPrimary else if (isDarkMode) Color(0xFF131D30) else Color(0xFFF1F5F9))
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isDarkMode) MintPrimary
+                                    else if (isDarkMode) Color(0xFF131D30)
+                                    else Color(0xFFF1F5F9)
+                                )
+                                .border(
+                                    BorderStroke(
+                                        1.dp,
+                                        if (isDarkMode) MintPrimary else if (isDarkMode) Color(0xFF1E293B) else Color(0xFFCBD5E1)
+                                    ),
+                                    RoundedCornerShape(10.dp)
+                                )
                                 .clickable { if (!isDarkMode) onToggleTheme() }
-                                .padding(vertical = 10.dp),
+                                .testTag("theme_btn_dark"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DarkMode,
-                                    contentDescription = null,
-                                    tint = if (isDarkMode) Color(0xFF062322) else textSecondary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Dark Mode",
-                                    fontWeight = if (isDarkMode) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isDarkMode) Color(0xFF062322) else textSecondary,
-                                    fontSize = 12.sp
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.DarkMode,
+                                contentDescription = "Dark Mode",
+                                tint = if (isDarkMode) Color(0xFF062322) else textSecondary,
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
 
-                        // Light mode button
+                        // Light mode small icon button
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (!isDarkMode) Color(0xFF00966D) else Color(0xFF131D30))
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (!isDarkMode) Color(0xFF00966D)
+                                    else Color(0xFF131D30)
+                                )
+                                .border(
+                                    BorderStroke(
+                                        1.dp,
+                                        if (!isDarkMode) Color(0xFF00966D) else Color(0xFF1E293B)
+                                    ),
+                                    RoundedCornerShape(10.dp)
+                                )
                                 .clickable { if (isDarkMode) onToggleTheme() }
-                                .padding(vertical = 10.dp),
+                                .testTag("theme_btn_light"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.LightMode,
-                                    contentDescription = null,
-                                    tint = if (!isDarkMode) Color.White else textSecondary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Light Mode",
-                                    fontWeight = if (!isDarkMode) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (!isDarkMode) Color.White else textSecondary,
-                                    fontSize = 12.sp
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.LightMode,
+                                contentDescription = "Light Mode",
+                                tint = if (!isDarkMode) Color.White else textSecondary,
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
                     }
                 }
             }
         }
 
-        // 3. Language Setting Card
+        // 3. Language Setting (Compact Icon / Badge Selector)
         item {
             Card(
                 modifier = Modifier
@@ -314,15 +300,21 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = cardBg)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -330,7 +322,7 @@ fun SettingsScreen(
                                 Icons.Default.Language,
                                 contentDescription = null,
                                 tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         Column {
@@ -341,37 +333,52 @@ fun SettingsScreen(
                                 color = textPrimary
                             )
                             Text(
-                                text = "Select your preferred app interface language",
+                                text = when (currentLanguage) {
+                                    "bn" -> "বাংলা"
+                                    "hi" -> "हिंदी"
+                                    else -> "English"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = textSecondary
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
+                    // Compact Icon / Badges for Language: [ EN ] [ বাং ] [ हिं ]
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        languages.forEach { (code, label) ->
+                        val languageItems = listOf(
+                            "en" to "EN",
+                            "bn" to "বাং",
+                            "hi" to "हिं"
+                        )
+                        languageItems.forEach { (code, label) ->
                             val isSelected = currentLanguage == code
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(
                                         if (isSelected) MintPrimary
                                         else if (isDarkMode) Color(0xFF131D30)
                                         else Color(0xFFF1F5F9)
                                     )
+                                    .border(
+                                        BorderStroke(
+                                            1.dp,
+                                            if (isSelected) MintPrimary else if (isDarkMode) Color(0xFF1E293B) else Color(0xFFCBD5E1)
+                                        ),
+                                        RoundedCornerShape(10.dp)
+                                    )
                                     .clickable { onLanguageChange(code) }
-                                    .padding(vertical = 11.dp),
+                                    .testTag("lang_btn_$code"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
-                                    fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.Black else FontWeight.Bold,
                                     color = if (isSelected) Color(0xFF062322) else textPrimary,
                                     fontSize = 12.sp
                                 )

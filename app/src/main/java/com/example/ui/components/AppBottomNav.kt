@@ -54,21 +54,20 @@ fun AppBottomNav(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 10.dp)
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
+                .height(48.dp)
                 .border(width = 1.dp, color = navBorder),
             color = navBg,
-            shadowElevation = 8.dp
+            shadowElevation = 4.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(horizontal = 6.dp),
+                    .height(48.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -95,7 +94,7 @@ fun AppBottomNav(
                 )
 
                 // Center FAB space
-                Spacer(modifier = Modifier.weight(1.2f))
+                Spacer(modifier = Modifier.weight(1.1f))
 
                 // 3. Reports
                 BottomNavItem(
@@ -126,28 +125,28 @@ fun AppBottomNav(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = (-16).dp)
+                .offset(y = (-11).dp)
         ) {
             FloatingActionButton(
                 onClick = onOpenAddExpense,
                 shape = CircleShape,
                 containerColor = MintPrimary,
                 contentColor = Color(0xFF062322),
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 5.dp),
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(42.dp)
                     .testTag("fab_add_expense")
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Add Expense",
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = "+Add",
-                fontSize = 10.sp,
+                fontSize = 8.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MintPrimary
             )
@@ -168,7 +167,7 @@ private fun BottomNavItem(
     Column(
         modifier = modifier
             .clickable { onClick() }
-            .padding(vertical = 4.dp)
+            .padding(vertical = 2.dp)
             .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -176,13 +175,13 @@ private fun BottomNavItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(19.dp),
             tint = if (isSelected) MintPrimary else inactiveTint
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(1.dp))
         Text(
             text = label,
-            fontSize = 9.5.sp,
+            fontSize = 9.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
             color = if (isSelected) MintPrimary else inactiveTint,
             maxLines = 1

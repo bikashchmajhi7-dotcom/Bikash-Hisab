@@ -4,11 +4,11 @@ object CategoryDefaults {
     fun getDefaultCategories(): List<CategoryEntity> = listOf(
         CategoryEntity(
             id = "cat_groceries",
-            name = "Groceries & Bazar",
+            name = "Groceries & Household",
             nameBn = "মুদি ও কাঁচাবাজার",
             icon = "ShoppingCart",
             colorHex = "#10B981",
-            subcategoriesJson = "Vegetables,Fish & Meat,Rice & Grains,Fruits,Cooking Oil,Spices,Household Items",
+            subcategoriesJson = "Vegetables,Grocery Shopping,Fish & Meat,Rice & Grains,Fruits,Cooking Oil,Household Items",
             isDefault = true,
             sortOrder = 1
         ),
@@ -18,7 +18,7 @@ object CategoryDefaults {
             nameBn = "দুধ ও ডেইরি পণ্য",
             icon = "Milk",
             colorHex = "#06B6D4",
-            subcategoriesJson = "Fresh Milk,Curd,Sweets,Butter & Ghee,Cheese",
+            subcategoriesJson = "Milk,Curd,Sweets,Butter & Ghee,Cheese",
             isDefault = true,
             sortOrder = 2
         ),
@@ -28,17 +28,17 @@ object CategoryDefaults {
             nameBn = "খাবার ও রেস্তোরাঁ",
             icon = "UtensilsCrossed",
             colorHex = "#F97316",
-            subcategoriesJson = "Breakfast,Lunch,Dinner,Tea & Coffee,Evening Snacks,Online Food Delivery",
+            subcategoriesJson = "Tea & Coffee,Food Delivery,Snacks,Breakfast,Lunch,Dinner",
             isDefault = true,
             sortOrder = 3
         ),
         CategoryEntity(
             id = "cat_fuel",
-            name = "Fuel & Transport",
+            name = "Fuel & Transportation",
             nameBn = "যাতায়াত ও ভাড়া",
             icon = "Fuel",
             colorHex = "#F59E0B",
-            subcategoriesJson = "Bus Fare,Rickshaw & Auto,Metro/Train,Petrol/Fuel,Bike/Car Maintenance,Taxi/Ride Share",
+            subcategoriesJson = "Petrol,Auto & Taxi,Bus Fare,Metro/Train,Bike/Car Maintenance",
             isDefault = true,
             sortOrder = 4
         ),
@@ -74,7 +74,7 @@ object CategoryDefaults {
         ),
         CategoryEntity(
             id = "cat_healthcare",
-            name = "Healthcare & Medicine",
+            name = "Healthcare",
             nameBn = "চিকিৎসা ও ওষুধ",
             icon = "HeartPulse",
             colorHex = "#14B8A6",
