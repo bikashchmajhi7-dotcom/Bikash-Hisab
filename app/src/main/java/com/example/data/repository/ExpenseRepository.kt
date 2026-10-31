@@ -66,7 +66,7 @@ class ExpenseRepository(private val database: AppDatabase) {
     }
 
     suspend fun ensureDefaultCategories() {
-        if (categoryDao.getCount() == 0 || expenseDao.getCount() == 0) {
+        if (categoryDao.getCount() == 0 || expenseDao.getCount() == 0 || budgetDao.getCount() == 0) {
             categoryDao.clearAll()
             categoryDao.insertAll(CategoryDefaults.getDefaultCategories())
             seedScreenshotExactDemoData()
@@ -95,7 +95,7 @@ class ExpenseRepository(private val database: AppDatabase) {
         val month = String.format("%02d", cal.get(Calendar.MONTH) + 1)
 
         // Seed 28 realistic records totaling ₹37,384 for this month and ₹1,42,384 all-time
-        // Exactly matching the user's reference screenshot!
+        // Exactly matching the user's reference screenshots!
         val d29 = "$year-$month-29"
         val d28 = "$year-$month-28"
         val d27 = "$year-$month-27"
@@ -128,10 +128,11 @@ class ExpenseRepository(private val database: AppDatabase) {
             ExpenseEntity(amount = 750.0, categoryId = "cat_entertainment", subcategoryId = "Movies", description = "Weekend IMAX movie tickets at PVR", expenseDate = d20, expenseTime = "15:00", paymentMethod = "Credit Card"),
             ExpenseEntity(amount = 650.0, categoryId = "cat_education", subcategoryId = "Books & Stationery", description = "System Design Interview book and notebook", expenseDate = d15, expenseTime = "12:30", paymentMethod = "UPI"),
             ExpenseEntity(amount = 999.0, categoryId = "cat_bills", subcategoryId = "Internet & Wi-Fi", description = "Airtel Xstream Fiber broadband 200 Mbps", expenseDate = d15, expenseTime = "10:00", paymentMethod = "UPI"),
+            ExpenseEntity(amount = 1100.0, categoryId = "cat_bills", subcategoryId = "LPG Gas", description = "Indane piped gas & utility connection", expenseDate = d15, expenseTime = "11:00", paymentMethod = "UPI"),
             ExpenseEntity(amount = 2840.0, categoryId = "cat_bills", subcategoryId = "Electricity Bill", description = "State Power DISCOM electricity bill", expenseDate = d10, expenseTime = "11:00", paymentMethod = "Bank Transfer"),
 
-            // 13 additional records (Page 2) completing 28 total records & ₹1,42,384 total
-            ExpenseEntity(amount = 22000.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Apartment Monthly Rent Payment", expenseDate = d01, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
+            // Additional records completing 28 total records & ₹1,42,384 total
+            ExpenseEntity(amount = 20900.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Apartment Monthly Rent Payment", expenseDate = d01, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
             ExpenseEntity(amount = 22000.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Previous Month Apartment Rent", expenseDate = pDate2, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
             ExpenseEntity(amount = 22000.0, categoryId = "cat_home", subcategoryId = "House Rent", description = "Quarterly Apartment Advance Rent", expenseDate = pDate1, expenseTime = "10:00", paymentMethod = "Bank Transfer"),
             ExpenseEntity(amount = 16500.0, categoryId = "cat_shopping", subcategoryId = "Electronics", description = "Work monitor & wireless keyboard set", expenseDate = pDate1, expenseTime = "16:00", paymentMethod = "Credit Card"),
@@ -148,7 +149,7 @@ class ExpenseRepository(private val database: AppDatabase) {
 
         expenseDao.insertAll(demoExpenses)
 
-        // Seed Monthly Budget of ₹50,000 as seen in the screenshot
+        // Seed 5 exact Budgets matching the user's reference screenshot
         val calMonth = Calendar.getInstance()
         calMonth.set(Calendar.DAY_OF_MONTH, 1)
         val monthStart = sdf.format(calMonth.time)
@@ -157,9 +158,11 @@ class ExpenseRepository(private val database: AppDatabase) {
         val monthEnd = sdf.format(calMonth.time)
 
         val demoBudgets = listOf(
-            BudgetEntity(budgetType = "monthly", amount = 50000.0, periodStart = monthStart, periodEnd = monthEnd, warningThreshold = 80),
-            BudgetEntity(budgetType = "category", categoryId = "cat_home", amount = 25000.0, periodStart = monthStart, periodEnd = monthEnd, warningThreshold = 90),
-            BudgetEntity(budgetType = "category", categoryId = "cat_groceries", amount = 6000.0, periodStart = monthStart, periodEnd = monthEnd, warningThreshold = 80)
+            BudgetEntity(budgetType = "monthly", amount = 50000.0, periodStart = monthStart, periodEnd = monthEnd, warningThreshold = 75),
+            BudgetEntity(budgetType = "category", categoryId = "cat_groceries", amount = 8000.0, periodStart = monthStart, periodEnd = monthEnd, warningThreshold = 75),
+            BudgetEntity(budgetType = "category", categoryId = "cat_food", amount = 5000.0, periodStart = monthStart, periodEnd = monthEnd, warningThreshold = 75),
+            BudgetEntity(budgetType = "category", categoryId = "cat_fuel", amount = 4000.0, periodStart = monthStart, periodEnd = monthEnd, warningThreshold = 75),
+            BudgetEntity(budgetType = "category", categoryId = "cat_bills", amount = 6000.0, periodStart = monthStart, periodEnd = monthEnd, warningThreshold = 75)
         )
         budgetDao.insertAll(demoBudgets)
 

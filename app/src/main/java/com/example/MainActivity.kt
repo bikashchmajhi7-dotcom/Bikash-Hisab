@@ -87,7 +87,7 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            if (currentTab != "categories") {
+            if (currentTab != "categories" && currentTab != "budgets") {
                 AppHeader(
                     title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
                     isDarkMode = isDark
@@ -194,6 +194,7 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
                         expenses = expenses,
                         currencySymbol = settings.currencySymbol,
                         language = settings.language,
+                        onBack = { viewModel.setTab("dashboard") },
                         onOpenAddBudget = {
                             viewModel.editingBudget.value = null
                             viewModel.showBudgetDialog.value = true

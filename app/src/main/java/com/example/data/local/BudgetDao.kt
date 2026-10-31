@@ -26,4 +26,7 @@ interface BudgetDao {
 
     @Query("DELETE FROM budgets")
     suspend fun clearAll()
+
+    @Query("SELECT COUNT(*) FROM budgets")
+    suspend fun getCount(): Int
 }
