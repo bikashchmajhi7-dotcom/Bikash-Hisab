@@ -177,7 +177,11 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
                         expenses = expenses,
                         categories = categories,
                         currencySymbol = settings.currencySymbol,
-                        language = settings.language
+                        language = settings.language,
+                        onEditExpense = { exp ->
+                            viewModel.editingExpense.value = exp
+                            viewModel.showExpenseDialog.value = true
+                        }
                     )
                 }
 
@@ -288,6 +292,10 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
         currencySymbol = settings.currencySymbol,
         language = settings.language,
         editingExpense = editingExpense,
+        onOpenAddCategory = {
+            viewModel.editingCategory.value = null
+            viewModel.showCategoryDialog.value = true
+        },
         onSave = { amount, categoryId, subcategoryId, description, expenseDate, expenseTime, paymentMethod, notes, existingId ->
             viewModel.saveExpense(
                 amount, categoryId, subcategoryId, description,

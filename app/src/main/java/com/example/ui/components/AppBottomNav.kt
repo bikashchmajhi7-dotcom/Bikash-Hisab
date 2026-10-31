@@ -58,19 +58,25 @@ fun AppBottomNav(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
-                .border(width = 1.dp, color = navBorder),
+                .height(48.dp),
             color = navBg,
-            shadowElevation = 4.dp
+            shadowElevation = 0.dp
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Top border line only: no bottom line, no left line, no right line
+                androidx.compose.material3.HorizontalDivider(
+                    modifier = Modifier.fillMaxWidth(),
+                    thickness = 1.dp,
+                    color = navBorder
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 // 1. Dashboard
                 BottomNavItem(
                     label = "Dashboard",
@@ -119,6 +125,7 @@ fun AppBottomNav(
                 )
             }
         }
+    }
 
         // Center Floating Add Button with "+Add" label below
         Column(
