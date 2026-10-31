@@ -32,4 +32,7 @@ interface ExpenseDao {
 
     @Query("UPDATE expenses SET categoryId = :newCategoryId, subcategoryId = NULL WHERE categoryId = :oldCategoryId")
     suspend fun reassignCategory(oldCategoryId: String, newCategoryId: String)
+
+    @Query("SELECT COUNT(*) FROM expenses")
+    suspend fun getCount(): Int
 }

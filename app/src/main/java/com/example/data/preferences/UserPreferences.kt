@@ -10,7 +10,7 @@ data class AppSettings(
     val currencyCode: String = "INR",
     val currencySymbol: String = "₹",
     val language: String = "en", // default English, configurable in Settings
-    val isDarkMode: Boolean = false,
+    val isDarkMode: Boolean = true,
     val isSystemTheme: Boolean = false
 )
 
@@ -25,7 +25,7 @@ class UserPreferences(context: Context) {
             currencyCode = prefs.getString("currency_code", "INR") ?: "INR",
             currencySymbol = prefs.getString("currency_symbol", "₹") ?: "₹",
             language = prefs.getString("app_language", "en") ?: "en",
-            isDarkMode = prefs.getBoolean("is_dark_mode", false),
+            isDarkMode = prefs.getBoolean("is_dark_mode", true),
             isSystemTheme = prefs.getBoolean("is_system_theme", false)
         )
     }

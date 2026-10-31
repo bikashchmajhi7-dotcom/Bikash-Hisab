@@ -44,17 +44,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
-            val isDark = if (settings.isSystemTheme) false else settings.isDarkMode
+            val isDark = if (settings.isSystemTheme) androidx.compose.foundation.isSystemInDarkTheme() else settings.isDarkMode
 
             MyApplicationTheme(darkTheme = isDark) {
-                MainAppContent(viewModel = viewModel)
+                MainAppContent(viewModel = viewModel, isDark = isDark)
             }
         }
     }
 }
 
 @Composable
-fun MainAppContent(viewModel: ExpenseViewModel) {
+fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
     val expenses by viewModel.allExpenses.collectAsStateWithLifecycle()
     val categories by viewModel.allCategories.collectAsStateWithLifecycle()
     val budgets by viewModel.allBudgets.collectAsStateWithLifecycle()
@@ -88,8 +88,8 @@ fun MainAppContent(viewModel: ExpenseViewModel) {
         modifier = Modifier.fillMaxSize(),
         topBar = {
             AppHeader(
-                title = AppStrings.t("app_title", settings.language),
-                currentLanguage = settings.language
+                title = if (currentTab == "dashboard") "Dashboard" else AppStrings.t(currentTab, settings.language),
+                isDarkMode = isDark
             )
         },
         bottomBar = {
@@ -100,7 +100,7 @@ fun MainAppContent(viewModel: ExpenseViewModel) {
                     viewModel.editingExpense.value = null
                     viewModel.showExpenseDialog.value = true
                 },
-                language = settings.language,
+                isDarkMode = isDark,
                 modifier = Modifier.navigationBarsPadding()
             )
         }
@@ -120,6 +120,7 @@ fun MainAppContent(viewModel: ExpenseViewModel) {
                         dateRangeMode = dateRangeMode,
                         currencySymbol = settings.currencySymbol,
                         language = settings.language,
+                        isDarkMode = isDark,
                         onPeriodSelected = { viewModel.setDateRange(it) },
                         onOpenAddExpense = {
                             viewModel.editingExpense.value = null

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,16 +18,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Wallet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -51,9 +53,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.EmeraldContainer
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.OnEmeraldContainer
+import com.example.ui.theme.DarkCardBg
+import com.example.ui.theme.DarkCardBorder
+import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
 import com.example.util.AppStrings
 
@@ -75,7 +77,11 @@ fun SettingsScreen(
 ) {
     var showWipeConfirm by remember { mutableStateOf(false) }
 
-    // Currency list with INR as the first/default standard
+    val cardBg = if (isDarkMode) DarkCardBg else Color.White
+    val cardBorder = if (isDarkMode) DarkCardBorder else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val textSecondary = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+
     val currencies = listOf(
         Triple("INR", "₹", "Indian Rupee (INR ₹)"),
         Triple("BDT", "৳", "Bangladeshi Taka (BDT ৳)"),
@@ -101,32 +107,212 @@ fun SettingsScreen(
         item {
             Spacer(modifier = Modifier.height(4.dp))
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, RoundedCornerShape(20.dp)),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardBg)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
                         text = AppStrings.t("settings", currentLanguage),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black
+                        fontWeight = FontWeight.Black,
+                        color = textPrimary
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (currentLanguage == "bn") "মুদ্রা, ভাষা পরিবর্তন, থিম ও ব্যাকআপ সেটিংস"
-                        else "Currency standards, language selection, appearance and backup",
+                        text = if (currentLanguage == "bn") "মডিউল শর্টকাট, থিম, ভাষা ও ব্যাকআপ সেটিংস"
+                        else "Quick modules, theme mode, language selection, and backup",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = textSecondary
                     )
                 }
             }
         }
 
-        // 1. Language Setting Card (Prominently Added as Requested)
+        // 1. Featured Quick Navigation Tiles: Analytics & Budgets
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (currentLanguage == "bn") "দ্রুত অ্যাক্সেস মডিউল" else "FEATURED MODULES",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textSecondary,
+                    letterSpacing = 0.6.sp
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Tile 1: Analytics
+                    QuickModuleTile(
+                        title = "Analytics",
+                        subtitle = if (currentLanguage == "bn") "গ্রাফ ও ট্রেন্ড দেখুন" else "Trends & Charts",
+                        icon = Icons.Default.QueryStats,
+                        iconTint = Color(0xFF06B6D4),
+                        iconBg = Color(0xFF082F3B),
+                        isDarkMode = isDarkMode,
+                        onClick = { onNavigateToTab("analytics") },
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_tile_analytics"
+                    )
+
+                    // Tile 2: Budgets
+                    QuickModuleTile(
+                        title = "Budgets",
+                        subtitle = if (currentLanguage == "bn") "মাসিক বাজেট সীমা" else "Limits & Targets",
+                        icon = Icons.Default.AccountBalanceWallet,
+                        iconTint = MintPrimary,
+                        iconBg = Color(0xFF062A24),
+                        isDarkMode = isDarkMode,
+                        onClick = { onNavigateToTab("budgets") },
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_tile_budgets"
+                    )
+                }
+            }
+        }
+
+        // 2. Light & Dark Theme Toggle Card (Interactive & Working)
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, RoundedCornerShape(18.dp)),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardBg)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isDarkMode) Color(0xFF131D30) else Color(0xFFE2E8F0)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                    contentDescription = null,
+                                    tint = if (isDarkMode) MintPrimary else Color(0xFFD97706),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = AppStrings.t("theme_setting", currentLanguage),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary
+                                )
+                                Text(
+                                    text = if (isDarkMode) "Dark Mode Active (Obsidian Emerald)" else "Light Mode Active (Clean Modern)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = textSecondary
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = isDarkMode,
+                            onCheckedChange = { onToggleTheme() },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MintPrimary,
+                                checkedTrackColor = Color(0xFF064E3B),
+                                uncheckedThumbColor = Color(0xFF00966D),
+                                uncheckedTrackColor = Color(0xFFD1FAE5)
+                            ),
+                            modifier = Modifier.testTag("theme_switch")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Explicit Mode Selectors: [ Dark Mode ] [ Light Mode ]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Dark mode button
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDarkMode) MintPrimary else if (isDarkMode) Color(0xFF131D30) else Color(0xFFF1F5F9))
+                                .clickable { if (!isDarkMode) onToggleTheme() }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DarkMode,
+                                    contentDescription = null,
+                                    tint = if (isDarkMode) Color(0xFF062322) else textSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Dark Mode",
+                                    fontWeight = if (isDarkMode) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isDarkMode) Color(0xFF062322) else textSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+
+                        // Light mode button
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (!isDarkMode) Color(0xFF00966D) else Color(0xFF131D30))
+                                .clickable { if (isDarkMode) onToggleTheme() }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LightMode,
+                                    contentDescription = null,
+                                    tint = if (!isDarkMode) Color.White else textSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Light Mode",
+                                    fontWeight = if (!isDarkMode) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (!isDarkMode) Color.White else textSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Language Setting Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, RoundedCornerShape(18.dp)),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = cardBg)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -137,21 +323,27 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(EmeraldContainer),
+                                .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Language, contentDescription = null, tint = OnEmeraldContainer, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Default.Language,
+                                contentDescription = null,
+                                tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                         Column {
                             Text(
                                 text = AppStrings.t("language_setting", currentLanguage),
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
                             )
                             Text(
                                 text = "Select your preferred app interface language",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = textSecondary
                             )
                         }
                     }
@@ -168,7 +360,11 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .background(
+                                        if (isSelected) MintPrimary
+                                        else if (isDarkMode) Color(0xFF131D30)
+                                        else Color(0xFFF1F5F9)
+                                    )
                                     .clickable { onLanguageChange(code) }
                                     .padding(vertical = 11.dp),
                                 contentAlignment = Alignment.Center
@@ -176,7 +372,7 @@ fun SettingsScreen(
                                 Text(
                                     text = label,
                                     fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isSelected) Color(0xFF062322) else textPrimary,
                                     fontSize = 12.sp
                                 )
                             }
@@ -186,24 +382,27 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Base Currency Setting (Defaulted to INR ₹)
+        // 4. Base Currency Setting (Defaulted to INR ₹)
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, RoundedCornerShape(18.dp)),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardBg)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = AppStrings.t("currency_setting", currentLanguage),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
                     )
                     Text(
                         text = if (currentLanguage == "bn") "ডিফল্ট মুদ্রা হিসেবে INR (₹) সেট করা রয়েছে"
-                        else "Default base currency set to INR (₹ Indian Rupee)",
+                        else "Default standard currency set to INR (₹ Indian Rupee)",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = textSecondary
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     FlowRow(
@@ -211,19 +410,23 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        currencies.forEach { (code, symbol, label) ->
+                        currencies.forEach { (code, symbol, _) ->
                             val isSelected = currentCurrencyCode == code
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .background(
+                                        if (isSelected) MintPrimary
+                                        else if (isDarkMode) Color(0xFF131D30)
+                                        else Color(0xFFF1F5F9)
+                                    )
                                     .clickable { onCurrencyChange(code, symbol) }
                                     .padding(horizontal = 14.dp, vertical = 9.dp)
                             ) {
                                 Text(
                                     text = "$symbol $code",
                                     fontWeight = if (isSelected) FontWeight.Black else FontWeight.Normal,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isSelected) Color(0xFF062322) else textPrimary,
                                     fontSize = 12.sp
                                 )
                             }
@@ -233,71 +436,52 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Theme Toggle Card (Light / Dark mode)
+        // 5. Additional Management Modules: Categories & Recurring
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, RoundedCornerShape(18.dp)),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardBg)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = AppStrings.t("theme_setting", currentLanguage),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (isDarkMode) "Dark Theme Active" else "Light Theme Active",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Switch(
-                        checked = isDarkMode,
-                        onCheckedChange = { onToggleTheme() },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = EmeraldPrimary,
-                            checkedTrackColor = EmeraldContainer
-                        )
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = if (currentLanguage == "bn") "অন্যান্য ক্যাটাগরি ও বিলিং" else "Categories & Subscriptions",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingsNavRow(
+                        title = AppStrings.t("categories", currentLanguage),
+                        subtitle = if (currentLanguage == "bn") "ক্যাটাগরি এডিট ও নতুন যোগ করুন" else "Customize categories & subcategories",
+                        icon = Icons.Default.Category,
+                        isDarkMode = isDarkMode,
+                        onClick = { onNavigateToTab("categories") }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SettingsNavRow(
+                        title = AppStrings.t("recurring", currentLanguage),
+                        subtitle = if (currentLanguage == "bn") "বাড়ি ভাড়া ও নিয়মিত বিল" else "Rent, subscriptions, and regular utilities",
+                        icon = Icons.Default.Repeat,
+                        isDarkMode = isDarkMode,
+                        onClick = { onNavigateToTab("recurring") }
                     )
                 }
             }
         }
 
-        // 4. Mobile Install Guide Action Banner
+        // 6. Mobile Install Guide Action Banner
         item {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenInstallGuide() },
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = EmeraldContainer)
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)
+                )
             ) {
                 Row(
                     modifier = Modifier
@@ -310,72 +494,36 @@ fun SettingsScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(EmeraldPrimary),
+                            .background(MintPrimary),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = Color.White)
+                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = Color(0xFF062322))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = AppStrings.t("install_guide", currentLanguage),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = OnEmeraldContainer
+                            color = if (isDarkMode) MintPrimary else Color(0xFF064E3B)
                         )
                         Text(
                             text = AppStrings.t("install_guide_desc", currentLanguage),
                             style = MaterialTheme.typography.labelSmall,
-                            color = OnEmeraldContainer.copy(alpha = 0.8f)
+                            color = if (isDarkMode) MintPrimary.copy(alpha = 0.8f) else Color(0xFF064E3B).copy(alpha = 0.8f)
                         )
                     }
                 }
             }
         }
 
-        // 5. Quick Navigation to Management Screens
+        // 7. Safe Offline Storage Card
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, RoundedCornerShape(18.dp)),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = if (currentLanguage == "bn") "টুলস ও ফিচারসমূহ" else "Modules & Tools",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SettingsNavRow(
-                        title = AppStrings.t("budgets", currentLanguage),
-                        subtitle = if (currentLanguage == "bn") "খরচের মাসিক সীমা ও অ্যালার্ট" else "Spending ceilings & proactive warning alerts",
-                        icon = Icons.Default.Wallet,
-                        onClick = { onNavigateToTab("budgets") }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SettingsNavRow(
-                        title = AppStrings.t("categories", currentLanguage),
-                        subtitle = if (currentLanguage == "bn") "ক্যাটাগরি ও সাব-ক্যাটাগরি সাজান" else "Customize classification groups and sub-items",
-                        icon = Icons.Default.Category,
-                        onClick = { onNavigateToTab("categories") }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SettingsNavRow(
-                        title = AppStrings.t("recurring", currentLanguage),
-                        subtitle = if (currentLanguage == "bn") "বাড়ি ভাড়া ও নিয়মিত বিল" else "Rent, subscriptions, and regular utilities",
-                        icon = Icons.Default.Repeat,
-                        onClick = { onNavigateToTab("recurring") }
-                    )
-                }
-            }
-        }
-
-        // 6. Privacy & Storage Info
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardBg)
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -386,40 +534,49 @@ fun SettingsScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(EmeraldContainer),
+                            .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Security, contentDescription = null, tint = OnEmeraldContainer, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Default.Security,
+                            contentDescription = null,
+                            tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                     Column {
                         Text(
                             text = AppStrings.t("safe_offline", currentLanguage),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary
                         )
                         Text(
                             text = if (currentLanguage == "bn") "আপনার সকল খরচের হিসাব ডিভাইসের নিজস্ব Room ডাটাবেসে সুরক্ষিত।"
                             else "All expenses and budgets are saved locally in on-device Room database.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = textSecondary
                         )
                     }
                 }
             }
         }
 
-        // 7. Demo Data & Danger Zone
+        // 8. Demo Data & Danger Zone
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, RoundedCornerShape(18.dp)),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardBg)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = if (currentLanguage == "bn") "ডাটা ব্যবস্থাপনা" else "Data Management",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -430,16 +587,24 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(AppStrings.t("reset_demo", currentLanguage), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                AppStrings.t("reset_demo", currentLanguage),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
                             Text(
                                 if (currentLanguage == "bn") "বাজার, ভাড়া, খাবার ইত্যাদি ডেমো রেকর্ড যোগ করবে" else "Adds realistic sample expense records for testing",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = textSecondary
                             )
                         }
                         Button(
                             onClick = onResetDemoData,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isDarkMode) Color(0xFF131D30) else Color(0xFFF1F5F9),
+                                contentColor = textPrimary
+                            )
                         ) {
                             Text("Reload", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
@@ -453,11 +618,16 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(AppStrings.t("wipe_data", currentLanguage), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = RoseExpense)
+                            Text(
+                                AppStrings.t("wipe_data", currentLanguage),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = RoseExpense
+                            )
                             Text(
                                 if (currentLanguage == "bn") "ডাটাবেসের সকল খরচ ও বাজেট স্থায়ীভাবে মুছে ফেলবে" else "Permanently deletes all expenses and budgets",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = textSecondary
                             )
                         }
 
@@ -495,12 +665,92 @@ fun SettingsScreen(
 }
 
 @Composable
-fun SettingsNavRow(
+private fun QuickModuleTile(
     title: String,
     subtitle: String,
     icon: ImageVector,
+    iconTint: Color,
+    iconBg: Color,
+    isDarkMode: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = ""
+) {
+    val cardBg = if (isDarkMode) DarkCardBg else Color.White
+    val cardBorder = if (isDarkMode) DarkCardBorder else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val textSecondary = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+    Card(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+            .clickable { onClick() }
+            .testTag(testTag),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = textSecondary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    isDarkMode: Boolean,
     onClick: () -> Unit
 ) {
+    val textPrimary = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val textSecondary = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -514,14 +764,25 @@ fun SettingsNavRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(EmeraldContainer),
+                .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = OnEmeraldContainer, modifier = Modifier.size(18.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
+                modifier = Modifier.size(18.dp)
+            )
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-            Text(text = subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = textPrimary)
+            Text(text = subtitle, style = MaterialTheme.typography.labelSmall, color = textSecondary)
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            tint = textSecondary,
+            modifier = Modifier.size(14.dp)
+        )
     }
 }

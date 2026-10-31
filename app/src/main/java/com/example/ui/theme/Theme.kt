@@ -12,50 +12,52 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = EmeraldLight,
-    onPrimary = Color.Black,
-    primaryContainer = EmeraldDark,
-    onPrimaryContainer = EmeraldContainer,
+    primary = MintPrimary,
+    onPrimary = Color(0xFF031610),
+    primaryContainer = MintDark,
+    onPrimaryContainer = MintPrimary,
     secondary = TealSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFF134E4A),
-    onSecondaryContainer = TealContainer,
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF0C2730),
+    onSecondaryContainer = TealSecondary,
     tertiary = AmberAccent,
     onTertiary = Color.Black,
     error = RoseExpense,
     onError = Color.White,
-    background = Slate900,
-    onBackground = Color(0xFFF1F5F9),
-    surface = Slate800,
-    onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Slate700,
-    onSurfaceVariant = Slate300
+    background = DarkBackground,
+    onBackground = TextWhite,
+    surface = DarkSurface,
+    onSurface = TextWhite,
+    surfaceVariant = DarkCardBg,
+    onSurfaceVariant = Slate400,
+    outline = DarkCardBorder
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = EmeraldPrimary,
+    primary = Color(0xFF00966D),
     onPrimary = Color.White,
-    primaryContainer = EmeraldContainer,
-    onPrimaryContainer = OnEmeraldContainer,
-    secondary = TealSecondary,
+    primaryContainer = Color(0xFFD1FAE5),
+    onPrimaryContainer = Color(0xFF064E3B),
+    secondary = Color(0xFF0891B2),
     onSecondary = Color.White,
-    secondaryContainer = TealContainer,
-    onSecondaryContainer = OnTealContainer,
-    tertiary = AmberAccent,
+    secondaryContainer = Color(0xFFCFFAFE),
+    onSecondaryContainer = Color(0xFF164E63),
+    tertiary = Color(0xFFD97706),
     onTertiary = Color.White,
-    error = RoseExpense,
+    error = Color(0xFFE11D48),
     onError = Color.White,
-    background = Slate50,
-    onBackground = Slate900,
-    surface = Color.White,
-    onSurface = Slate900,
-    surfaceVariant = Slate100,
-    onSurfaceVariant = Slate700
+    background = Color(0xFFF1F5F9),
+    onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFE2E8F0),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0xFFCBD5E1)
 )
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
