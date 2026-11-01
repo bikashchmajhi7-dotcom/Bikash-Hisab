@@ -1,6 +1,6 @@
 {
-  "name": "Bikash Hisab",
-  "description": "Smart personal daily expense tracker, budget manager, and accounting ledger with Bengali, Hindi, and English multi-currency support.",
+  "name": "Attendance Planner",
+  "description": "Smart personal attendance planner, leave tracker, holiday calendar, work schedule and overtime manager.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

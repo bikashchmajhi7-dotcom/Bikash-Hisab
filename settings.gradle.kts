@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Bikash Hisab"
+rootProject.name = "Attendance Planner"
 
 include(":app")

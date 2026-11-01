@@ -6,80 +6,69 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.components.AddBudgetDialog
-import com.example.ui.components.AddCategoryDialog
-import com.example.ui.components.AddExpenseDialog
-import com.example.ui.components.AddRecurringDialog
-import com.example.ui.components.AppBottomNav
-import com.example.ui.components.AppHeader
-import com.example.ui.components.DeleteConfirmDialog
-import com.example.ui.components.InstallGuideDialog
-import com.example.ui.screens.BudgetScreen
-import com.example.ui.screens.CategoriesScreen
+import com.example.ui.components.AddHolidayDialog
+import com.example.ui.components.ApplyLeaveDialog
+import com.example.ui.components.AttendanceBottomNav
+import com.example.ui.components.AttendanceDetailSheet
+import com.example.ui.components.AttendanceHeader
+import com.example.ui.components.SalarySettingsDialog
+import com.example.ui.components.WorkScheduleDialog
+import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.DashboardScreen
-import com.example.ui.screens.RecurringScreen
+import com.example.ui.screens.LeavesScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.TransactionsScreen
 import com.example.ui.theme.MyApplicationTheme
-import com.example.ui.viewmodel.ExpenseViewModel
-import com.example.util.AppStrings
+import com.example.ui.viewmodel.AttendanceViewModel
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: ExpenseViewModel by viewModels()
+    private val viewModel: AttendanceViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
-            val isDark = if (settings.isSystemTheme) androidx.compose.foundation.isSystemInDarkTheme() else settings.isDarkMode
+            val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
 
-            MyApplicationTheme(darkTheme = isDark) {
-                MainAppContent(viewModel = viewModel, isDark = isDark)
+            MyApplicationTheme(darkTheme = isDarkMode) {
+                AttendanceAppContent(viewModel = viewModel, isDarkMode = isDarkMode)
             }
         }
     }
 }
 
 @Composable
-fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
-    val expenses by viewModel.allExpenses.collectAsStateWithLifecycle()
-    val categories by viewModel.allCategories.collectAsStateWithLifecycle()
-    val budgets by viewModel.allBudgets.collectAsStateWithLifecycle()
-    val recurring by viewModel.allRecurring.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-
+fun AttendanceAppContent(viewModel: AttendanceViewModel, isDarkMode: Boolean) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
-    val dateRangeMode by viewModel.dateRangeMode.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val selectedCategoryFilter by viewModel.selectedCategoryFilter.collectAsStateWithLifecycle()
-    val selectedPaymentFilter by viewModel.selectedPaymentFilter.collectAsStateWithLifecycle()
-    val groupByDay by viewModel.groupByDay.collectAsStateWithLifecycle()
+    val todayDate = viewModel.todayDateString
+    val todayRecord by viewModel.todayRecord.collectAsStateWithLifecycle()
+    val monthStats by viewModel.monthStats.collectAsStateWithLifecycle()
+    val allAttendance by viewModel.allAttendance.collectAsStateWithLifecycle()
+    val currentMonthRecords by viewModel.currentMonthRecords.collectAsStateWithLifecycle()
+    val selectedYear by viewModel.selectedYear.collectAsStateWithLifecycle()
+    val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
+    val allLeaves by viewModel.allLeaves.collectAsStateWithLifecycle()
+    val allHolidays by viewModel.allHolidays.collectAsStateWithLifecycle()
+    val workSchedule by viewModel.workSchedule.collectAsStateWithLifecycle()
+    val leaveBalances by viewModel.leaveBalances.collectAsStateWithLifecycle()
+    val salarySettings by viewModel.salarySettings.collectAsStateWithLifecycle()
 
-    val showExpenseDialog by viewModel.showExpenseDialog.collectAsStateWithLifecycle()
-    val editingExpense by viewModel.editingExpense.collectAsStateWithLifecycle()
-    val showCategoryDialog by viewModel.showCategoryDialog.collectAsStateWithLifecycle()
-    val editingCategory by viewModel.editingCategory.collectAsStateWithLifecycle()
-    val showBudgetDialog by viewModel.showBudgetDialog.collectAsStateWithLifecycle()
-    val editingBudget by viewModel.editingBudget.collectAsStateWithLifecycle()
-    val showRecurringDialog by viewModel.showRecurringDialog.collectAsStateWithLifecycle()
-    val editingRecurring by viewModel.editingRecurring.collectAsStateWithLifecycle()
-    val deleteConfirmExpense by viewModel.showDeleteConfirm.collectAsStateWithLifecycle()
-    val showInstallDialog by viewModel.showInstallDialog.collectAsStateWithLifecycle()
+    val showDateDetailSheet by viewModel.showDateDetailSheet.collectAsStateWithLifecycle()
+    val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
+    val showApplyLeaveDialog by viewModel.showApplyLeaveDialog.collectAsStateWithLifecycle()
+    val showAddHolidayDialog by viewModel.showAddHolidayDialog.collectAsStateWithLifecycle()
+    val showSalaryDialog by viewModel.showSalaryDialog.collectAsStateWithLifecycle()
+    val showScheduleDialog by viewModel.showScheduleDialog.collectAsStateWithLifecycle()
 
-    // Back handling: If on secondary tab, back button returns to dashboard
+    // Back button handling: Return to dashboard if on sub-tab
     BackHandler(enabled = currentTab != "dashboard") {
         viewModel.setTab("dashboard")
     }
@@ -87,22 +76,24 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            if (currentTab != "categories" && currentTab != "budgets") {
-                AppHeader(
-                    title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
-                    isDarkMode = isDark
-                )
-            }
+            AttendanceHeader(
+                title = when (currentTab) {
+                    "dashboard" -> "Attendance Planner"
+                    "calendar" -> "Attendance Calendar"
+                    "leaves" -> "Leave Management"
+                    "reports" -> "Reports & Analytics"
+                    "settings" -> "App Settings"
+                    else -> "Attendance Planner"
+                },
+                isDarkMode = isDarkMode,
+                onToggleTheme = { viewModel.toggleDarkMode() }
+            )
         },
         bottomBar = {
-            AppBottomNav(
+            AttendanceBottomNav(
                 currentTab = currentTab,
                 onTabSelected = { viewModel.setTab(it) },
-                onOpenAddExpense = {
-                    viewModel.editingExpense.value = null
-                    viewModel.showExpenseDialog.value = true
-                },
-                isDarkMode = isDark
+                isDarkMode = isDarkMode
             )
         }
     ) { innerPadding ->
@@ -110,270 +101,127 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background)
         ) {
             when (currentTab) {
                 "dashboard" -> {
                     DashboardScreen(
-                        expenses = expenses,
-                        categories = categories,
-                        budgets = budgets,
-                        dateRangeMode = dateRangeMode,
-                        currencySymbol = settings.currencySymbol,
-                        language = settings.language,
-                        isDarkMode = isDark,
-                        onPeriodSelected = { viewModel.setDateRange(it) },
-                        onOpenAddExpense = {
-                            viewModel.editingExpense.value = null
-                            viewModel.showExpenseDialog.value = true
-                        },
-                        onEditExpense = { exp ->
-                            viewModel.editingExpense.value = exp
-                            viewModel.showExpenseDialog.value = true
-                        },
-                        onDuplicateExpense = { exp ->
-                            viewModel.duplicateExpense(exp)
-                        },
-                        onDeleteExpense = { exp ->
-                            viewModel.showDeleteConfirm.value = exp
-                        },
-                        onNavigateToTab = { tab ->
-                            viewModel.setTab(tab)
-                        }
+                        todayDate = todayDate,
+                        todayRecord = todayRecord,
+                        monthStats = monthStats,
+                        recentRecords = allAttendance,
+                        onQuickMark = { viewModel.quickMarkToday(it) },
+                        onCheckIn = { viewModel.checkInToday() },
+                        onCheckOut = { viewModel.checkOutToday() },
+                        onSelectDate = { viewModel.selectDate(it) },
+                        onNavigateTab = { viewModel.setTab(it) },
+                        onOpenApplyLeave = { viewModel.openApplyLeave() },
+                        isDarkMode = isDarkMode
                     )
                 }
-
-                "transactions" -> {
-                    TransactionsScreen(
-                        expenses = expenses,
-                        categories = categories,
-                        searchQuery = searchQuery,
-                        selectedCategoryFilter = selectedCategoryFilter,
-                        selectedPaymentFilter = selectedPaymentFilter,
-                        groupByDay = groupByDay,
-                        currencySymbol = settings.currencySymbol,
-                        language = settings.language,
-                        onSearchChange = { viewModel.setSearchQuery(it) },
-                        onCategoryFilterChange = { viewModel.setCategoryFilter(it) },
-                        onPaymentFilterChange = { viewModel.setPaymentFilter(it) },
-                        onToggleGroupByDay = { viewModel.toggleGroupByDay() },
-                        onEditExpense = { exp ->
-                            viewModel.editingExpense.value = exp
-                            viewModel.showExpenseDialog.value = true
-                        },
-                        onDuplicateExpense = { exp ->
-                            viewModel.duplicateExpense(exp)
-                        },
-                        onDeleteExpense = { exp ->
-                            viewModel.showDeleteConfirm.value = exp
-                        },
-                        onOpenAddExpense = {
-                            viewModel.editingExpense.value = null
-                            viewModel.showExpenseDialog.value = true
-                        }
+                "calendar" -> {
+                    CalendarScreen(
+                        selectedYear = selectedYear,
+                        selectedMonth = selectedMonth,
+                        monthRecords = currentMonthRecords,
+                        monthStats = monthStats,
+                        todayDate = todayDate,
+                        onPreviousMonth = { viewModel.previousMonth() },
+                        onNextMonth = { viewModel.nextMonth() },
+                        onJumpToToday = { viewModel.jumpToToday() },
+                        onSelectDate = { viewModel.selectDate(it) },
+                        isDarkMode = isDarkMode
                     )
                 }
-
-                "reports", "analytics" -> {
+                "leaves" -> {
+                    LeavesScreen(
+                        balances = leaveBalances,
+                        leaves = allLeaves,
+                        onOpenApplyLeave = { viewModel.openApplyLeave() },
+                        isDarkMode = isDarkMode
+                    )
+                }
+                "reports" -> {
                     ReportsScreen(
-                        expenses = expenses,
-                        categories = categories,
-                        currencySymbol = settings.currencySymbol,
-                        language = settings.language,
-                        onEditExpense = { exp ->
-                            viewModel.editingExpense.value = exp
-                            viewModel.showExpenseDialog.value = true
-                        }
+                        selectedYear = selectedYear,
+                        selectedMonth = selectedMonth,
+                        monthStats = monthStats,
+                        monthRecords = currentMonthRecords,
+                        salarySettings = salarySettings,
+                        onPreviousMonth = { viewModel.previousMonth() },
+                        onNextMonth = { viewModel.nextMonth() },
+                        onOpenSalarySettings = { viewModel.openSalaryDialog() },
+                        isDarkMode = isDarkMode
                     )
                 }
-
-                "budgets" -> {
-                    BudgetScreen(
-                        budgets = budgets,
-                        categories = categories,
-                        expenses = expenses,
-                        currencySymbol = settings.currencySymbol,
-                        language = settings.language,
-                        onBack = { viewModel.setTab("dashboard") },
-                        onOpenAddBudget = {
-                            viewModel.editingBudget.value = null
-                            viewModel.showBudgetDialog.value = true
-                        },
-                        onEditBudget = { b ->
-                            viewModel.editingBudget.value = b
-                            viewModel.showBudgetDialog.value = true
-                        },
-                        onDeleteBudget = { id ->
-                            viewModel.deleteBudget(id)
-                        }
-                    )
-                }
-
-                "categories" -> {
-                    CategoriesScreen(
-                        categories = categories,
-                        expenses = expenses,
-                        currencySymbol = settings.currencySymbol,
-                        language = settings.language,
-                        onBack = { viewModel.setTab("dashboard") },
-                        onOpenAddCategory = {
-                            viewModel.editingCategory.value = null
-                            viewModel.showCategoryDialog.value = true
-                        },
-                        onEditCategory = { cat ->
-                            viewModel.editingCategory.value = cat
-                            viewModel.showCategoryDialog.value = true
-                        },
-                        onArchiveCategory = { id, archived ->
-                            viewModel.setCategoryArchived(id, archived)
-                        },
-                        onDeleteCategory = { id ->
-                            viewModel.deleteCategory(id)
-                        }
-                    )
-                }
-
-                "recurring" -> {
-                    RecurringScreen(
-                        recurringItems = recurring,
-                        categories = categories,
-                        currencySymbol = settings.currencySymbol,
-                        language = settings.language,
-                        onOpenAddRecurring = {
-                            viewModel.editingRecurring.value = null
-                            viewModel.showRecurringDialog.value = true
-                        },
-                        onRecordNow = { item ->
-                            viewModel.recordRecurringNow(item)
-                        },
-                        onEditRecurring = { item ->
-                            viewModel.editingRecurring.value = item
-                            viewModel.showRecurringDialog.value = true
-                        },
-                        onDeleteRecurring = { id ->
-                            viewModel.deleteRecurring(id)
-                        }
-                    )
-                }
-
                 "settings" -> {
                     SettingsScreen(
-                        currentCurrencyCode = settings.currencyCode,
-                        currentCurrencySymbol = settings.currencySymbol,
-                        currentLanguage = settings.language,
-                        isDarkMode = settings.isDarkMode,
-                        onToggleTheme = { viewModel.toggleTheme() },
-                        onCurrencyChange = { code, symbol ->
-                            viewModel.setCurrency(code, symbol)
-                        },
-                        onLanguageChange = { lang ->
-                            viewModel.setLanguage(lang)
-                        },
-                        onNavigateToTab = { tab ->
-                            viewModel.setTab(tab)
-                        },
-                        onOpenInstallGuide = {
-                            viewModel.showInstallDialog.value = true
-                        },
-                        onResetDemoData = {
-                            viewModel.resetDemoData()
-                        },
-                        onWipeAllData = {
-                            viewModel.wipeAllData()
-                        }
+                        schedule = workSchedule,
+                        salarySettings = salarySettings,
+                        holidays = allHolidays,
+                        isDarkMode = isDarkMode,
+                        onToggleDarkMode = { viewModel.toggleDarkMode() },
+                        onOpenScheduleDialog = { viewModel.openScheduleDialog() },
+                        onOpenSalaryDialog = { viewModel.openSalaryDialog() },
+                        onOpenAddHolidayDialog = { viewModel.openAddHoliday() },
+                        onDeleteHoliday = { viewModel.deleteHoliday(it) },
+                        onResetDemoData = { viewModel.resetDemoData() }
                     )
                 }
             }
         }
     }
 
-    // Dialogs
-    AddExpenseDialog(
-        isOpen = showExpenseDialog,
-        onClose = {
-            viewModel.showExpenseDialog.value = false
-            viewModel.editingExpense.value = null
-        },
-        categories = categories,
-        currencySymbol = settings.currencySymbol,
-        language = settings.language,
-        editingExpense = editingExpense,
-        onOpenAddCategory = {
-            viewModel.editingCategory.value = null
-            viewModel.showCategoryDialog.value = true
-        },
-        onSave = { amount, categoryId, subcategoryId, description, expenseDate, expenseTime, paymentMethod, notes, existingId ->
-            viewModel.saveExpense(
-                amount, categoryId, subcategoryId, description,
-                expenseDate, expenseTime, paymentMethod, notes, existingId
-            )
-        }
-    )
+    // Modal BottomSheet for Attendance Editing
+    if (showDateDetailSheet) {
+        val currentRecord = allAttendance.firstOrNull { it.date == selectedDate }
+        AttendanceDetailSheet(
+            date = selectedDate,
+            record = currentRecord,
+            onDismiss = { viewModel.closeDateDetailSheet() },
+            onSave = { date, status, checkIn, checkOut, lateMin, otMin, shift, note ->
+                viewModel.saveAttendance(date, status, checkIn, checkOut, lateMin, otMin, shift, note)
+            },
+            onDelete = { viewModel.deleteAttendance(it) },
+            isDarkMode = isDarkMode
+        )
+    }
 
-    AddCategoryDialog(
-        isOpen = showCategoryDialog,
-        onClose = {
-            viewModel.showCategoryDialog.value = false
-            viewModel.editingCategory.value = null
-        },
-        language = settings.language,
-        editingCategory = editingCategory,
-        onSave = { id, name, nameBn, colorHex, icon, subcategories, isExisting ->
-            viewModel.saveCategory(id, name, nameBn, colorHex, icon, subcategories, isExisting)
-        }
-    )
+    // Apply Leave Dialog
+    if (showApplyLeaveDialog) {
+        ApplyLeaveDialog(
+            onDismiss = { viewModel.closeApplyLeave() },
+            onSubmit = { startDate, endDate, category, reason, isHalfDay, isPaid ->
+                viewModel.submitLeave(startDate, endDate, category, reason, isHalfDay, isPaid)
+            },
+            isDarkMode = isDarkMode
+        )
+    }
 
-    AddBudgetDialog(
-        isOpen = showBudgetDialog,
-        onClose = {
-            viewModel.showBudgetDialog.value = false
-            viewModel.editingBudget.value = null
-        },
-        categories = categories,
-        currencySymbol = settings.currencySymbol,
-        language = settings.language,
-        editingBudget = editingBudget,
-        onSave = { budgetType, categoryId, amount, periodStart, periodEnd, warningThreshold, existingId ->
-            viewModel.saveBudget(
-                budgetType, categoryId, amount, periodStart, periodEnd, warningThreshold, existingId
-            )
-        }
-    )
+    // Add Holiday Dialog
+    if (showAddHolidayDialog) {
+        AddHolidayDialog(
+            onDismiss = { viewModel.closeAddHoliday() },
+            onSubmit = { name, date, type ->
+                viewModel.submitHoliday(name, date, type)
+            }
+        )
+    }
 
-    AddRecurringDialog(
-        isOpen = showRecurringDialog,
-        onClose = {
-            viewModel.showRecurringDialog.value = false
-            viewModel.editingRecurring.value = null
-        },
-        categories = categories,
-        currencySymbol = settings.currencySymbol,
-        language = settings.language,
-        editingRecurring = editingRecurring,
-        onSave = { title, amount, categoryId, paymentMethod, frequency, dayOfMonth, notes, existingId ->
-            viewModel.saveRecurring(
-                title, amount, categoryId, paymentMethod, frequency, dayOfMonth, notes, existingId
-            )
-        }
-    )
+    // Salary Settings Dialog
+    if (showSalaryDialog) {
+        SalarySettingsDialog(
+            currentSettings = salarySettings,
+            onDismiss = { viewModel.closeSalaryDialog() },
+            onSave = { viewModel.updateSalarySettings(it) }
+        )
+    }
 
-    DeleteConfirmDialog(
-        expense = deleteConfirmExpense,
-        language = settings.language,
-        currencySymbol = settings.currencySymbol,
-        onConfirm = {
-            deleteConfirmExpense?.let { viewModel.deleteExpense(it.id) }
-        },
-        onDismiss = {
-            viewModel.showDeleteConfirm.value = null
-        }
-    )
-
-    InstallGuideDialog(
-        isOpen = showInstallDialog,
-        onClose = {
-            viewModel.showInstallDialog.value = false
-        },
-        language = settings.language
-    )
+    // Work Schedule Dialog
+    if (showScheduleDialog) {
+        WorkScheduleDialog(
+            currentSchedule = workSchedule,
+            onDismiss = { viewModel.closeScheduleDialog() },
+            onSave = { viewModel.updateSchedule(it) }
+        )
+    }
 }
