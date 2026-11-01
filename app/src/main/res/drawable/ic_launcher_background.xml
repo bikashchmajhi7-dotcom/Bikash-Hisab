@@ -14,15 +14,15 @@
                 android:endX="108"
                 android:endY="108"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#1E1B4B" />
-                <item android:offset="0.5" android:color="#312E81" />
-                <item android:offset="1.0" android:color="#4338CA" />
+                <item android:offset="0.0" android:color="#059669" />
+                <item android:offset="0.5" android:color="#0D9488" />
+                <item android:offset="1.0" android:color="#047857" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Soft circular decorative glow -->
+    <!-- Soft circular decorative ring -->
     <path
-        android:strokeColor="#1FFFFFFF"
+        android:strokeColor="#25FFFFFF"
         android:strokeWidth="1.5"
-        android:pathData="M 54, 16 A 38,38 0 1,0 54,92 A 38,38 0 1,0 54,16" />
+        android:pathData="M 54, 18 A 36,36 0 1,0 54,90 A 36,36 0 1,0 54,18" />
 </vector>
