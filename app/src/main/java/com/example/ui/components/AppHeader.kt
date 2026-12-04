@@ -45,9 +45,6 @@ fun AppHeader(
     isDarkMode: Boolean,
     unreadNotificationCount: Int = 0,
     onAiVoiceClick: (() -> Unit)? = null,
-    wakeWordEnabled: Boolean = true,
-    isWakeWordListening: Boolean = false,
-    onWakeWordToggle: (() -> Unit)? = null,
     onNotificationClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -98,51 +95,11 @@ fun AppHeader(
                 )
             }
 
-            // Right: Hey বেবী Wake Pill + AI Voice Pill + Notification Bell
+            // Right: AI Voice Pill + Notification Bell
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (onWakeWordToggle != null) {
-                    val activeColor = if (isWakeWordListening) MintPrimary else if (wakeWordEnabled) Color(0xFFF59E0B) else bellTint
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isWakeWordListening) MintPrimary.copy(alpha = 0.14f) else buttonBg
-                            )
-                            .border(
-                                1.dp,
-                                if (isWakeWordListening) MintPrimary.copy(alpha = 0.55f) else buttonBorder,
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clickable { onWakeWordToggle() }
-                            .padding(horizontal = 9.dp, vertical = 7.dp)
-                            .testTag("header_wake_baby_btn"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(activeColor)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Mic,
-                            contentDescription = "Hey Baby Wake Word",
-                            tint = activeColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (isWakeWordListening) "বেবী" else if (wakeWordEnabled) "বেবী!" else "OFF",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isWakeWordListening) MintPrimary else bellTint
-                        )
-                    }
-                }
-
                 if (onAiVoiceClick != null) {
                     Row(
                         modifier = Modifier

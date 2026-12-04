@@ -1010,10 +1010,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setWakeWordEnabled(enabled: Boolean) {
-        userPreferences.updateWakeWordEnabled(enabled)
-    }
-
     fun testVoiceFeedback() {
         voiceAnnouncer.speak(
             message = "আরে বস, আমি বেবী! আজকে কী খরচ অ্যাড করবো নাকি কোনো হিসাব বলবো?",

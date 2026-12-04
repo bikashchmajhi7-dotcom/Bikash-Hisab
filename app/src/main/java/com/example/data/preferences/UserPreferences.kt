@@ -18,8 +18,7 @@ data class AppSettings(
     val reminderHour: Int = 21,
     val reminderMinute: Int = 0,
     val voiceFeedbackEnabled: Boolean = true,
-    val aiVoiceName: String = "Achird",
-    val wakeWordEnabled: Boolean = true
+    val aiVoiceName: String = "Achird"
 )
 
 class UserPreferences(context: Context) {
@@ -41,8 +40,7 @@ class UserPreferences(context: Context) {
             reminderHour = prefs.getInt("reminder_hour", 21),
             reminderMinute = prefs.getInt("reminder_minute", 0),
             voiceFeedbackEnabled = prefs.getBoolean("voice_feedback_enabled", true),
-            aiVoiceName = prefs.getString("ai_voice_name", "Achird") ?: "Achird",
-            wakeWordEnabled = prefs.getBoolean("wake_word_enabled", true)
+            aiVoiceName = prefs.getString("ai_voice_name", "Achird") ?: "Achird"
         )
     }
 
@@ -98,10 +96,5 @@ class UserPreferences(context: Context) {
     fun updateAiVoiceName(voiceName: String) {
         prefs.edit().putString("ai_voice_name", voiceName).apply()
         _settings.value = _settings.value.copy(aiVoiceName = voiceName)
-    }
-
-    fun updateWakeWordEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("wake_word_enabled", enabled).apply()
-        _settings.value = _settings.value.copy(wakeWordEnabled = enabled)
     }
 }
