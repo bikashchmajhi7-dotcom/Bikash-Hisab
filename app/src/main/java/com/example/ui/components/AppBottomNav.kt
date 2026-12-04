@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,6 +88,35 @@ fun AppBottomNav(
 
     var isHoldingCenter by remember { mutableStateOf(false) }
     var holdProgress by remember { mutableFloatStateOf(0f) }
+
+    val aiTransition = rememberInfiniteTransition(label = "bottom_ai_logo")
+    val aiOrbitAngle by aiTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ai_orbit_angle"
+    )
+    val aiBreathScale by aiTransition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ai_breath_scale"
+    )
+    val aiGlowAlpha by aiTransition.animateFloat(
+        initialValue = 0.22f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ai_glow_alpha"
+    )
 
     Box(
         modifier = modifier
@@ -169,8 +206,8 @@ fun AppBottomNav(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(48.dp)
-                    .scale(if (isHoldingCenter) 1.12f else 1f)
+                    .size(50.dp)
+                    .scale(if (isHoldingCenter) 1.14f else aiBreathScale)
                     .semantics {
                         onClick(label = "Add Expense") {
                             currentOnAdd()
@@ -213,8 +250,13 @@ fun AppBottomNav(
                     }
                     .testTag("fab_add_expense")
             ) {
-                if (holdProgress > 0f) {
-                    Canvas(modifier = Modifier.size(48.dp)) {
+                // Soft pulsing halo + orbiting AI shimmer ring
+                Canvas(modifier = Modifier.size(50.dp)) {
+                    drawCircle(
+                        color = MintPrimary.copy(alpha = aiGlowAlpha * 0.4f),
+                        radius = size.minDimension * 0.48f
+                    )
+                    if (holdProgress > 0f) {
                         drawArc(
                             color = Color(0xFF06B6D4),
                             startAngle = -90f,
@@ -222,15 +264,30 @@ fun AppBottomNav(
                             useCenter = false,
                             style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
                         )
+                    } else {
+                        rotate(aiOrbitAngle) {
+                            drawCircle(
+                                brush = Brush.sweepGradient(
+                                    listOf(
+                                        MintPrimary.copy(alpha = 0.08f),
+                                        Color(0xFF06B6D4).copy(alpha = 0.85f),
+                                        Color(0xFFA7F3D0),
+                                        MintPrimary.copy(alpha = 0.08f)
+                                    )
+                                ),
+                                radius = size.minDimension * 0.44f,
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
                     }
                 }
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
-                                listOf(MintPrimary, Color(0xFF06B6D4))
+                                listOf(MintPrimary, Color(0xFF06B6D4), Color(0xFF10B981))
                             )
                         ),
                     contentAlignment = Alignment.Center

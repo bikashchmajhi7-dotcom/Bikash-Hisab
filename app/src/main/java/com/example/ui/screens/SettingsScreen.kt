@@ -1117,6 +1117,29 @@ private fun GmailAccountCard(
                     }
                 }
             } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (authUiState.isAutoBackingUp) {
+                            if (isBn) "পরিবর্তন অটো ব্যাকআপ হচ্ছে..." else "Auto-backing up changes..."
+                        } else {
+                            if (isBn) "প্রতি পরিবর্তনে অটো ব্যাকআপ চালু" else "Auto-backup ON for every change"
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isDarkMode) MintPrimary else Color(0xFF047857)
+                    )
+                    if (authUiState.isAutoBackingUp) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 1.8.dp,
+                            color = if (isDarkMode) MintPrimary else Color(0xFF047857)
+                        )
+                    }
+                }
                 if (lastSyncedText != null) {
                     Text(
                         text = lastSyncedText,

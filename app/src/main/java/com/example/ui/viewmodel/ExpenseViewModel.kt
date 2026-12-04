@@ -23,8 +23,10 @@ import com.example.util.NotificationHelper
 import com.example.util.ReceiptImageHelper
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -42,6 +46,7 @@ private const val VM_TAG = "ExpenseViewModel"
 data class AuthUiState(
     val isSigningIn: Boolean = false,
     val isSyncing: Boolean = false,
+    val isAutoBackingUp: Boolean = false,
     val lastSyncedMillis: Long? = null,
     val statusMessage: String? = null,
     val isError: Boolean = false
@@ -68,6 +73,8 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     private val authManager = GoogleAuthManager()
     private val cloudSyncRepository = FirestoreCloudSyncRepository(application)
     private val aiExpenseParser = AiExpenseParser()
+    private val syncMutex = Mutex()
+    private var autoBackupJob: Job? = null
 
     val settings: StateFlow<AppSettings> = userPreferences.settings
 
@@ -226,6 +233,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.insertExpense(expense)
             }
             checkBudgetThresholdsAndNotify()
+            scheduleAutoBackup()
         }
     }
 
@@ -239,6 +247,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             )
             repository.insertExpense(duplicated)
             checkBudgetThresholdsAndNotify()
+            scheduleAutoBackup()
         }
     }
 
@@ -249,6 +258,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             if (target?.photoPath != null && allExpenses.value.none { it.id != id && it.photoPath == target.photoPath }) {
                 ReceiptImageHelper.deleteReceiptFile(target.photoPath)
             }
+            scheduleAutoBackup()
         }
     }
 
@@ -407,6 +417,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         }
 
         checkBudgetThresholdsAndNotify()
+        scheduleAutoBackup()
         _aiVoiceUiState.value = AiVoiceUiState.Success(
             transcript = transcript,
             addedExpenses = savedList
@@ -479,12 +490,14 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.insertBudget(b)
             }
             checkBudgetThresholdsAndNotify()
+            scheduleAutoBackup()
         }
     }
 
     fun deleteBudget(id: Long) {
         viewModelScope.launch {
             repository.deleteBudgetById(id)
+            scheduleAutoBackup()
         }
     }
 
@@ -527,6 +540,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 currencyCode = settings.value.currencyCode
             )
             checkBudgetThresholdsAndNotify()
+            scheduleAutoBackup()
         }
     }
 
@@ -668,6 +682,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     // Settings actions
     fun setCurrency(code: String, symbol: String) {
         userPreferences.updateCurrency(code, symbol)
+        scheduleAutoBackup()
     }
 
     fun setLanguage(lang: String) {
@@ -685,16 +700,65 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     fun resetDemoData() {
         viewModelScope.launch {
             repository.resetToDemoData()
+            scheduleAutoBackup()
         }
     }
 
     fun wipeAllData() {
         viewModelScope.launch {
             repository.clearAllData()
+            scheduleAutoBackup()
         }
     }
 
     // Google Sign-In & Cloud Backup Actions
+    private fun scheduleAutoBackup() {
+        val currentUser = try {
+            authManager.currentUser()
+        } catch (_: Exception) {
+            null
+        } ?: return
+
+        autoBackupJob?.cancel()
+        autoBackupJob = viewModelScope.launch {
+            delay(650L)
+            val stillSignedIn = try {
+                authManager.currentUser() != null
+            } catch (_: Exception) {
+                false
+            }
+            if (!stillSignedIn || currentUser.uid.isBlank()) return@launch
+
+            _authUiState.value = _authUiState.value.copy(isAutoBackingUp = true)
+            try {
+                val result = syncMutex.withLock {
+                    val latestExpenses = repository.allExpenses.first()
+                    val latestBudgets = repository.allBudgets.first()
+                    cloudSyncRepository.backupToCloud(
+                        expenses = latestExpenses,
+                        budgets = latestBudgets,
+                        currencyCode = settings.value.currencyCode
+                    )
+                }
+                result.onSuccess { summary ->
+                    _authUiState.value = _authUiState.value.copy(
+                        isAutoBackingUp = false,
+                        lastSyncedMillis = summary.lastSyncedMillis
+                    )
+                }.onFailure { err ->
+                    Log.w(VM_TAG, "Automatic Gmail backup deferred/failed: ${err.message}")
+                    _authUiState.value = _authUiState.value.copy(isAutoBackingUp = false)
+                }
+            } catch (e: CancellationException) {
+                _authUiState.value = _authUiState.value.copy(isAutoBackingUp = false)
+                throw e
+            } catch (e: Exception) {
+                Log.w(VM_TAG, "Automatic Gmail backup error: ${e.message}")
+                _authUiState.value = _authUiState.value.copy(isAutoBackingUp = false)
+            }
+        }
+    }
+
     fun signInWithGoogle(activityContext: Context) {
         if (_authUiState.value.isSigningIn) return
         viewModelScope.launch {
@@ -713,9 +777,9 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                     val lastSync = profileRes.getOrNull()
                     val lang = settings.value.language
                     val msg = if (lang == "bn") {
-                        "${user.email ?: user.displayName ?: "Gmail"} দিয়ে লগইন সফল হয়েছে"
+                        "${user.email ?: user.displayName ?: "Gmail"} দিয়ে লগইন সফল হয়েছে (অটো ব্যাকআপ চালু)"
                     } else {
-                        "Signed in as ${user.email ?: user.displayName ?: "Google user"}"
+                        "Signed in as ${user.email ?: user.displayName ?: "Google user"} (Auto-backup ON)"
                     }
                     _authUiState.value = _authUiState.value.copy(
                         isSigningIn = false,
@@ -744,17 +808,23 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     fun backupToCloud() {
         if (_authUiState.value.isSyncing) return
+        autoBackupJob?.cancel()
         viewModelScope.launch {
             _authUiState.value = _authUiState.value.copy(
                 isSyncing = true,
+                isAutoBackingUp = false,
                 statusMessage = null,
                 isError = false
             )
-            val result = cloudSyncRepository.backupToCloud(
-                expenses = allExpenses.value,
-                budgets = allBudgets.value,
-                currencyCode = settings.value.currencyCode
-            )
+            val result = syncMutex.withLock {
+                val latestExpenses = repository.allExpenses.first()
+                val latestBudgets = repository.allBudgets.first()
+                cloudSyncRepository.backupToCloud(
+                    expenses = latestExpenses,
+                    budgets = latestBudgets,
+                    currencyCode = settings.value.currencyCode
+                )
+            }
             result.fold(
                 onSuccess = { summary ->
                     val lang = settings.value.language
@@ -783,13 +853,17 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     fun restoreFromCloud() {
         if (_authUiState.value.isSyncing) return
+        autoBackupJob?.cancel()
         viewModelScope.launch {
             _authUiState.value = _authUiState.value.copy(
                 isSyncing = true,
+                isAutoBackingUp = false,
                 statusMessage = null,
                 isError = false
             )
-            val result = cloudSyncRepository.restoreFromCloud()
+            val result = syncMutex.withLock {
+                cloudSyncRepository.restoreFromCloud()
+            }
             result.fold(
                 onSuccess = { payload ->
                     repository.restoreFromCloudBackup(payload.expenses, payload.budgets)
@@ -817,6 +891,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun signOut(context: Context) {
+        autoBackupJob?.cancel()
         viewModelScope.launch {
             withContext(NonCancellable) {
                 _authUiState.value = AuthUiState()

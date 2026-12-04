@@ -131,7 +131,7 @@ fun AiVoiceExpenseDialog(
     }
 
     var useLegacyAudioFallback by remember(speechAvailable) { mutableStateOf(!speechAvailable) }
-    var speechLangTag by remember(language) { mutableStateOf(if (language == "bn") "bn-BD" else "en-IN") }
+    var speechLangTag by remember { mutableStateOf("bn-BD") }
     var liveTranscript by remember { mutableStateOf("") }
     var speechRms by remember { mutableFloatStateOf(0f) }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
@@ -913,15 +913,16 @@ fun AiVoiceExpenseDialog(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
+                        val useBnVoice = speechLangTag == "bn-BD" || isBn
                         Text(
                             text = if (isRecording) {
                                 val min = elapsedSeconds / 60
                                 val sec = elapsedSeconds % 60
                                 val timer = "%02d:%02d".format(min, sec)
-                                if (isBn) "শুনছি ($timer) — বলতে থাকুন"
+                                if (useBnVoice) "শুনছি ($timer) — বলতে থাকুন"
                                 else "Listening ($timer) — Speak now"
                             } else {
-                                if (isBn) "মাইকে চাপ দিয়ে বলুন: \"দুপুরের খাবার ১৫০ টাকা\""
+                                if (useBnVoice) "মাইকে বাংলায় বলুন: \"দুপুরের খাবার ১৫০ টাকা\""
                                 else "Tap mic & say: \"Lunch 150 via UPI\""
                             },
                             fontSize = 13.sp,
@@ -958,7 +959,7 @@ fun AiVoiceExpenseDialog(
                                                 .background(if (isRecording) RoseExpense else MintPrimary)
                                         )
                                         Text(
-                                            text = if (isBn) "লাইভ কথা" else "LIVE SPEECH",
+                                            text = if (useBnVoice) "লাইভ কথা" else "LIVE SPEECH",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isRecording) MintPrimary else Color(0xFF94A3B8),
@@ -968,7 +969,7 @@ fun AiVoiceExpenseDialog(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = liveTranscript.ifBlank {
-                                            if (isBn) "বলুন... আপনার কথা এখানে লাইভ দেখা যাবে"
+                                            if (useBnVoice) "বলুন... আপনার কথা এখানে লাইভ দেখা যাবে"
                                             else "Start speaking... your words appear here live"
                                         },
                                         fontSize = 14.5.sp,
