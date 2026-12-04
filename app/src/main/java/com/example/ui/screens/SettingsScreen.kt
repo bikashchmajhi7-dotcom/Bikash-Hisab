@@ -14,18 +14,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Repeat
@@ -34,7 +44,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -50,15 +62,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.ui.theme.DarkCardBg
 import com.example.ui.theme.DarkCardBorder
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
+import com.example.ui.viewmodel.AuthUiState
 import com.example.util.AppStrings
+import com.google.firebase.auth.FirebaseUser
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -67,6 +87,13 @@ fun SettingsScreen(
     currentCurrencySymbol: String,
     currentLanguage: String,
     isDarkMode: Boolean,
+    authUser: FirebaseUser? = null,
+    authUiState: AuthUiState = AuthUiState(),
+    onGoogleSignIn: () -> Unit = {},
+    onGoogleSignOut: () -> Unit = {},
+    onBackupToCloud: () -> Unit = {},
+    onRestoreFromCloud: () -> Unit = {},
+    onDismissAuthMessage: () -> Unit = {},
     onToggleTheme: () -> Unit,
     onCurrencyChange: (code: String, symbol: String) -> Unit,
     onLanguageChange: (String) -> Unit,
@@ -123,13 +150,32 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (currentLanguage == "bn") "মডিউল শর্টকাট, থিম, ভাষা ও ব্যাকআপ সেটিংস"
-                        else "Quick modules, theme mode, language selection, and backup",
+                        text = if (currentLanguage == "bn") "জিমেইল লগইন, মডিউল শর্টকাট, থিম ও ব্যাকআপ সেটিংস"
+                        else "Gmail account, quick modules, theme mode, language, and backup",
                         style = MaterialTheme.typography.labelSmall,
                         color = textSecondary
                     )
                 }
             }
+        }
+
+        // 0. Google / Gmail Account Login & Cloud Sync Card
+        item {
+            GmailAccountCard(
+                authUser = authUser,
+                authUiState = authUiState,
+                currentLanguage = currentLanguage,
+                isDarkMode = isDarkMode,
+                cardBg = cardBg,
+                cardBorder = cardBorder,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
+                onSignInClick = onGoogleSignIn,
+                onSignOutClick = onGoogleSignOut,
+                onBackupClick = onBackupToCloud,
+                onRestoreClick = onRestoreFromCloud,
+                onDismissMessage = onDismissAuthMessage
+            )
         }
 
         // 1. Featured Quick Navigation Tiles: Analytics & Budgets
@@ -791,5 +837,342 @@ private fun SettingsNavRow(
             tint = textSecondary,
             modifier = Modifier.size(14.dp)
         )
+    }
+}
+
+@Composable
+private fun GmailAccountCard(
+    authUser: FirebaseUser?,
+    authUiState: AuthUiState,
+    currentLanguage: String,
+    isDarkMode: Boolean,
+    cardBg: Color,
+    cardBorder: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    onSignInClick: () -> Unit,
+    onSignOutClick: () -> Unit,
+    onBackupClick: () -> Unit,
+    onRestoreClick: () -> Unit,
+    onDismissMessage: () -> Unit
+) {
+    val isBn = currentLanguage == "bn"
+    val lastSyncedText = remember(authUiState.lastSyncedMillis, currentLanguage) {
+        authUiState.lastSyncedMillis?.let { millis ->
+            val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+            val formatted = fmt.format(Date(millis))
+            if (isBn) "সর্বশেষ ব্যাকআপ: $formatted" else "Last backup: $formatted"
+        }
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                if (authUser != null) MintPrimary.copy(alpha = 0.45f) else cardBorder,
+                RoundedCornerShape(20.dp)
+            )
+            .testTag("settings_gmail_account_card"),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (authUser != null && authUser.photoUrl != null) {
+                        AsyncImage(
+                            model = authUser.photoUrl,
+                            contentDescription = authUser.displayName ?: "Profile Photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, MintPrimary, CircleShape)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (authUser != null) MintPrimary
+                                    else if (isDarkMode) Color(0xFF131D30) else Color(0xFFE2E8F0)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (authUser != null) {
+                                val initials = (authUser.displayName ?: authUser.email ?: "G")
+                                    .trim()
+                                    .take(1)
+                                    .uppercase()
+                                Text(
+                                    text = initials,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFF062322)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Mail,
+                                    contentDescription = null,
+                                    tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (authUser != null) {
+                                authUser.displayName?.takeIf { it.isNotBlank() }
+                                    ?: if (isBn) "জিমেইল অ্যাকাউন্ট" else "Google Account"
+                            } else {
+                                if (isBn) "জিমেইল দিয়ে লগইন" else "Google / Gmail Account"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (authUser != null) {
+                                authUser.email?.takeIf { it.isNotBlank() } ?: authUser.uid
+                            } else {
+                                if (isBn) "আপনার হিসাব ক্লাউডে সেভ ও সিঙ্ক করতে লগইন করুন"
+                                else "Sign in with Gmail to back up & sync your records"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (authUser != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Signed in",
+                            tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = if (isBn) "লগইন" else "Active",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDarkMode) MintPrimary else Color(0xFF047857)
+                        )
+                    }
+                }
+            }
+
+            if (authUiState.statusMessage != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (authUiState.isError) RoseExpense.copy(alpha = 0.14f)
+                            else MintPrimary.copy(alpha = 0.14f)
+                        )
+                        .border(
+                            1.dp,
+                            if (authUiState.isError) RoseExpense.copy(alpha = 0.35f)
+                            else MintPrimary.copy(alpha = 0.35f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = authUiState.statusMessage,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (authUiState.isError) RoseExpense else if (isDarkMode) MintPrimary else Color(0xFF047857),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onDismissMessage,
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Dismiss",
+                            tint = textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+
+            if (authUser == null) {
+                Button(
+                    onClick = onSignInClick,
+                    enabled = !authUiState.isSigningIn,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MintPrimary,
+                        contentColor = Color(0xFF062322)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_google_signin_button")
+                ) {
+                    if (authUiState.isSigningIn) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = Color(0xFF062322)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isBn) "লগইন হচ্ছে..." else "Signing in...",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = Color(0xFF062322)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.AccountCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = Color(0xFF062322)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isBn) "জিমেইল দিয়ে লগইন করুন" else "Sign in with Gmail (Google)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                            color = Color(0xFF062322)
+                        )
+                    }
+                }
+            } else {
+                if (lastSyncedText != null) {
+                    Text(
+                        text = lastSyncedText,
+                        fontSize = 11.sp,
+                        color = textSecondary
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onBackupClick,
+                        enabled = !authUiState.isSyncing,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MintPrimary,
+                            contentColor = Color(0xFF062322)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_cloud_backup_button")
+                    ) {
+                        if (authUiState.isSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color(0xFF062322)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.CloudUpload,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = Color(0xFF062322)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isBn) "ব্যাকআপ" else "Backup",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF062322)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onRestoreClick,
+                        enabled = !authUiState.isSyncing,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_cloud_restore_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = textPrimary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isBn) "রিস্টোর" else "Restore",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textPrimary
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onSignOutClick,
+                    enabled = !authUiState.isSyncing,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, RoseExpense.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_google_signout_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = RoseExpense
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isBn) "সাইন আউট" else "Sign Out",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RoseExpense
+                    )
+                }
+            }
+        }
     }
 }

@@ -1,0 +1,139 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasOnly([
+          'userId', 'email', 'displayName', 'photoUrl', 'currencyCode',
+          'lastSyncedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll(['userId', 'displayName', 'currencyCode', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && isValidOptionalString(data, 'email', 320)
+        && isNonEmptyString(data.displayName, 120)
+        && isValidOptionalString(data, 'photoUrl', 1000)
+        && isNonEmptyString(data.currencyCode, 10)
+        && (!('lastSyncedAt' in data) || (data.lastSyncedAt is timestamp && data.lastSyncedAt <= request.time))
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    function isValidSyncedExpense(data, userId) {
+      return data.keys().hasOnly([
+          'localId', 'userId', 'amount', 'currency', 'categoryId',
+          'subcategoryId', 'description', 'expenseDate', 'expenseTime',
+          'paymentMethod', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'localId', 'userId', 'amount', 'currency', 'categoryId',
+          'description', 'expenseDate', 'expenseTime', 'paymentMethod',
+          'createdAt', 'updatedAt'
+        ])
+        && data.localId is int
+        && data.localId >= 0
+        && data.userId == userId
+        && data.amount is number
+        && data.amount > 0
+        && isNonEmptyString(data.currency, 10)
+        && isNonEmptyString(data.categoryId, 100)
+        && isValidOptionalString(data, 'subcategoryId', 120)
+        && isNonEmptyString(data.description, 500)
+        && isNonEmptyString(data.expenseDate, 20)
+        && isNonEmptyString(data.expenseTime, 20)
+        && isNonEmptyString(data.paymentMethod, 60)
+        && isValidOptionalString(data, 'notes', 1000)
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    function isValidSyncedBudget(data, userId) {
+      return data.keys().hasOnly([
+          'localId', 'userId', 'budgetType', 'categoryId', 'amount',
+          'periodStart', 'periodEnd', 'warningThreshold', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'localId', 'userId', 'budgetType', 'amount',
+          'periodStart', 'periodEnd', 'warningThreshold', 'createdAt', 'updatedAt'
+        ])
+        && data.localId is int
+        && data.localId >= 0
+        && data.userId == userId
+        && (data.budgetType == 'monthly' || data.budgetType == 'category')
+        && isValidOptionalString(data, 'categoryId', 100)
+        && data.amount is number
+        && data.amount > 0
+        && isNonEmptyString(data.periodStart, 20)
+        && isNonEmptyString(data.periodEnd, 20)
+        && data.warningThreshold is int
+        && data.warningThreshold >= 0
+        && data.warningThreshold <= 100
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(userId);
+
+      match /expenses/{expenseId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSyncedExpense(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidSyncedExpense(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /budgets/{budgetId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSyncedBudget(incoming(), userId);
+        allow update: if isOwner(userId)
+          && isValidSyncedBudget(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

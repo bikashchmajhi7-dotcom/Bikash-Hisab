@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         BudgetEntity::class,
         RecurringEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -470,9 +470,9 @@ private fun CategoryManagementCard(
                     Spacer(modifier = Modifier.height(3.dp))
 
                     val txLabel = if (item.txCount == 1) "1 transaction" else "${item.txCount} transactions"
-                    val amountStr = AppFormatters.formatAmount(item.totalAmount)
+                    val amountStr = AppFormatters.formatAmount(item.totalAmount, currencySymbol)
                     Text(
-                        text = "$txLabel ($currencySymbol$amountStr)",
+                        text = "$txLabel ($amountStr)",
                         fontSize = 12.sp,
                         color = Color(0xFF94A3B8)
                     )

@@ -94,7 +94,7 @@ fun ReportsScreen(
     var selectedReportTab by remember { mutableStateOf("daily") }
 
     // Custom range state
-    var customStartDate by remember { mutableStateOf("2026-10-01") }
+    var customStartDate by remember { mutableStateOf(AppFormatters.getDateBounds("this_month").startDate) }
     var customEndDate by remember { mutableStateOf(AppFormatters.getTodayDate()) }
 
     // Filtered expenses based on active report tab
@@ -497,7 +497,15 @@ fun ReportsScreen(
                                             .clickable {
                                                 val today = AppFormatters.getTodayDate()
                                                 customEndDate = today
-                                                customStartDate = if (days >= 365) "2020-01-01" else "2026-10-01"
+                                                customStartDate = when {
+                                                    days >= 365 -> "2000-01-01"
+                                                    days == 31 -> AppFormatters.getDateBounds("this_month").startDate
+                                                    else -> {
+                                                        val cal = java.util.Calendar.getInstance()
+                                                        cal.add(java.util.Calendar.DAY_OF_YEAR, -(days - 1))
+                                                        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
+                                                    }
+                                                }
                                             }
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
@@ -693,99 +701,125 @@ fun ReportsScreen(
         } else if (selectedReportTab == "quarterly") {
             // Group by Quarter
             val groupedByQuarter = filteredExpenses.groupBy { getQuarterKey(it.expenseDate) }.entries.sortedByDescending { it.key }
-            groupedByQuarter.forEach { (quarterKey, qExpenses) ->
-                val qTotal = qExpenses.sumOf { it.amount }
-                item(key = "quarter_header_$quarterKey") {
-                    Row(
+            if (groupedByQuarter.isEmpty()) {
+                item {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = quarterKey,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "(${qExpenses.size} transactions)",
-                                fontSize = 12.sp,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-
-                        Text(
-                            text = "$currencySymbol${integerFormat.format(qTotal)}",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = RoseExpense
-                        )
+                        Text("No quarterly data recorded", fontSize = 13.sp, color = Color(0xFF64748B))
                     }
                 }
+            } else {
+                groupedByQuarter.forEach { (quarterKey, qExpenses) ->
+                    val qTotal = qExpenses.sumOf { it.amount }
+                    item(key = "quarter_header_$quarterKey") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = quarterKey,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "(${qExpenses.size} transactions)",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF94A3B8)
+                                )
+                            }
 
-                items(qExpenses, key = { it.id }) { exp ->
-                    LedgerExpenseRowCard(
-                        exp = exp,
-                        categoryMap = categoryMap,
-                        currencySymbol = currencySymbol,
-                        integerFormat = integerFormat,
-                        onClick = { onEditExpense(exp) }
-                    )
+                            Text(
+                                text = "$currencySymbol${integerFormat.format(qTotal)}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = RoseExpense
+                            )
+                        }
+                    }
+
+                    items(qExpenses, key = { it.id }) { exp ->
+                        LedgerExpenseRowCard(
+                            exp = exp,
+                            categoryMap = categoryMap,
+                            currencySymbol = currencySymbol,
+                            integerFormat = integerFormat,
+                            onClick = { onEditExpense(exp) }
+                        )
+                    }
                 }
             }
         } else if (selectedReportTab == "yearly") {
             // Group by Year
             val groupedByYear = filteredExpenses.groupBy { it.expenseDate.take(4) }.entries.sortedByDescending { it.key }
-            groupedByYear.forEach { (yearKey, yrExpenses) ->
-                val yrTotal = yrExpenses.sumOf { it.amount }
-                item(key = "year_header_$yearKey") {
-                    Row(
+            if (groupedByYear.isEmpty()) {
+                item {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "Year $yearKey",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "(${yrExpenses.size} transactions)",
-                                fontSize = 12.sp,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-
-                        Text(
-                            text = "$currencySymbol${integerFormat.format(yrTotal)}",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = RoseExpense
-                        )
+                        Text("No yearly data recorded", fontSize = 13.sp, color = Color(0xFF64748B))
                     }
                 }
+            } else {
+                groupedByYear.forEach { (yearKey, yrExpenses) ->
+                    val yrTotal = yrExpenses.sumOf { it.amount }
+                    item(key = "year_header_$yearKey") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Year $yearKey",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "(${yrExpenses.size} transactions)",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF94A3B8)
+                                )
+                            }
 
-                items(yrExpenses, key = { it.id }) { exp ->
-                    LedgerExpenseRowCard(
-                        exp = exp,
-                        categoryMap = categoryMap,
-                        currencySymbol = currencySymbol,
-                        integerFormat = integerFormat,
-                        onClick = { onEditExpense(exp) }
-                    )
+                            Text(
+                                text = "$currencySymbol${integerFormat.format(yrTotal)}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = RoseExpense
+                            )
+                        }
+                    }
+
+                    items(yrExpenses, key = { it.id }) { exp ->
+                        LedgerExpenseRowCard(
+                            exp = exp,
+                            categoryMap = categoryMap,
+                            currencySymbol = currencySymbol,
+                            integerFormat = integerFormat,
+                            onClick = { onEditExpense(exp) }
+                        )
+                    }
                 }
             }
         }

@@ -66,10 +66,8 @@ class ExpenseRepository(private val database: AppDatabase) {
     }
 
     suspend fun ensureDefaultCategories() {
-        if (categoryDao.getCount() == 0 || expenseDao.getCount() == 0 || budgetDao.getCount() == 0) {
-            categoryDao.clearAll()
+        if (categoryDao.getCount() == 0) {
             categoryDao.insertAll(CategoryDefaults.getDefaultCategories())
-            seedScreenshotExactDemoData()
         }
     }
 
@@ -86,6 +84,20 @@ class ExpenseRepository(private val database: AppDatabase) {
         expenseDao.clearAllExpenses()
         budgetDao.clearAll()
         recurringDao.clearAll()
+    }
+
+    suspend fun restoreFromCloudBackup(expenses: List<ExpenseEntity>, budgets: List<BudgetEntity>) {
+        if (categoryDao.getCount() == 0) {
+            categoryDao.insertAll(CategoryDefaults.getDefaultCategories())
+        }
+        expenseDao.clearAllExpenses()
+        budgetDao.clearAll()
+        if (expenses.isNotEmpty()) {
+            expenseDao.insertAll(expenses)
+        }
+        if (budgets.isNotEmpty()) {
+            budgetDao.insertAll(budgets)
+        }
     }
 
     private suspend fun seedScreenshotExactDemoData() {

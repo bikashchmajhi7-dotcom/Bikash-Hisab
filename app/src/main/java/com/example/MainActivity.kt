@@ -47,19 +47,31 @@ class MainActivity : ComponentActivity() {
             val isDark = if (settings.isSystemTheme) androidx.compose.foundation.isSystemInDarkTheme() else settings.isDarkMode
 
             MyApplicationTheme(darkTheme = isDark) {
-                MainAppContent(viewModel = viewModel, isDark = isDark)
+                MainAppContent(
+                    viewModel = viewModel,
+                    isDark = isDark,
+                    onGoogleSignIn = { viewModel.signInWithGoogle(this@MainActivity) },
+                    onGoogleSignOut = { viewModel.signOut(this@MainActivity) }
+                )
             }
         }
     }
 }
 
 @Composable
-fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
+fun MainAppContent(
+    viewModel: ExpenseViewModel,
+    isDark: Boolean,
+    onGoogleSignIn: () -> Unit = {},
+    onGoogleSignOut: () -> Unit = {}
+) {
     val expenses by viewModel.allExpenses.collectAsStateWithLifecycle()
     val categories by viewModel.allCategories.collectAsStateWithLifecycle()
     val budgets by viewModel.allBudgets.collectAsStateWithLifecycle()
     val recurring by viewModel.allRecurring.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val authUser by viewModel.authUser.collectAsStateWithLifecycle()
+    val authUiState by viewModel.authUiState.collectAsStateWithLifecycle()
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val dateRangeMode by viewModel.dateRangeMode.collectAsStateWithLifecycle()
@@ -262,6 +274,13 @@ fun MainAppContent(viewModel: ExpenseViewModel, isDark: Boolean) {
                         currentCurrencySymbol = settings.currencySymbol,
                         currentLanguage = settings.language,
                         isDarkMode = settings.isDarkMode,
+                        authUser = authUser,
+                        authUiState = authUiState,
+                        onGoogleSignIn = onGoogleSignIn,
+                        onGoogleSignOut = onGoogleSignOut,
+                        onBackupToCloud = { viewModel.backupToCloud() },
+                        onRestoreFromCloud = { viewModel.restoreFromCloud() },
+                        onDismissAuthMessage = { viewModel.clearAuthMessages() },
                         onToggleTheme = { viewModel.toggleTheme() },
                         onCurrencyChange = { code, symbol ->
                             viewModel.setCurrency(code, symbol)
