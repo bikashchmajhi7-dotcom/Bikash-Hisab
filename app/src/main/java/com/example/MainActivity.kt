@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -132,26 +133,12 @@ fun MainAppContent(
                     onNotificationClick = { viewModel.showNotificationsDialog.value = true }
                 )
             }
-        },
-        bottomBar = {
-            AppBottomNav(
-                currentTab = currentTab,
-                onTabSelected = { viewModel.setTab(it) },
-                onOpenAddExpense = {
-                    viewModel.editingExpense.value = null
-                    viewModel.showExpenseDialog.value = true
-                },
-                onOpenAiVoice = {
-                    viewModel.openAiVoiceDialog()
-                },
-                isDarkMode = isDark
-            )
         }
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(top = innerPadding.calculateTopPadding())
                 .background(MaterialTheme.colorScheme.background)
         ) {
             when (currentTab) {
@@ -362,6 +349,21 @@ fun MainAppContent(
                     )
                 }
             }
+
+            // Floating Liquid Glass bottom navigation dock
+            AppBottomNav(
+                currentTab = currentTab,
+                onTabSelected = { viewModel.setTab(it) },
+                onOpenAddExpense = {
+                    viewModel.editingExpense.value = null
+                    viewModel.showExpenseDialog.value = true
+                },
+                onOpenAiVoice = {
+                    viewModel.openAiVoiceDialog()
+                },
+                isDarkMode = isDark,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 
