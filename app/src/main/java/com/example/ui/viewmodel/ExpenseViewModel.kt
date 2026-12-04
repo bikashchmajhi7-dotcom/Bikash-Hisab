@@ -765,7 +765,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun testVoiceFeedback() {
-        voiceAnnouncer.speak("বস, চা ৩০ টাকা অ্যাড করে দিয়েছি।")
+        voiceAnnouncer.speak("আরে বস, চা ৩০ টাকা অ্যাড করে দিয়েছি! আমি তোমার বন্ধু হিসাব সহকারী।")
     }
 
     // Settings actions

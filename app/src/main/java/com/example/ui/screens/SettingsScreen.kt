@@ -274,8 +274,8 @@ fun SettingsScreen(
                                     color = textPrimary
                                 )
                                 Text(
-                                    text = if (currentLanguage == "bn") "খরচ অ্যাড করলে বাংলায় বলে দিবে: \"বস, অ্যাড করে দিয়েছি\""
-                                    else "Speaks in Bengali when anything is added",
+                                    text = if (currentLanguage == "bn") "কিছু অ্যাড করলে বন্ধুর মতো মানুষের ভয়েসে বলে দিবে"
+                                    else "Friendly human-like Bengali voice when adding",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = textSecondary
                                 )

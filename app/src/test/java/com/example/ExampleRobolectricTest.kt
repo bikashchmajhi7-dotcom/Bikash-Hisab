@@ -171,13 +171,13 @@ class ExampleRobolectricTest {
             amount = 150.0,
             currencyCode = "INR"
         )
-        assertEquals("বস, দুপুরের খাবার, ১৫০ টাকা অ্যাড করে দিয়েছি।", single)
+        assertEquals("আরে বস, দুপুরের খাবার, ১৫০ টাকা অ্যাড করে দিয়েছি!", single)
 
         val multi = com.example.util.BengaliVoiceAnnouncer.buildMultipleExpensesAddedMessage(
             items = listOf("চা" to 30.0, "নাশতা" to 120.0),
             currencyCode = "BDT"
         )
-        assertEquals("বস, চা ৩০ টাকা, নাশতা ১২০ টাকা, মোট ১৫০ টাকা অ্যাড করে দিয়েছি।", multi)
+        assertEquals("আরে বস, চা ৩০ টাকা, নাশতা ১২০ টাকা, মোট ১৫০ টাকা অ্যাড করে দিয়েছি!", multi)
 
         val budget = com.example.util.BengaliVoiceAnnouncer.buildBudgetAddedMessage(
             budgetType = "monthly",
@@ -185,7 +185,7 @@ class ExampleRobolectricTest {
             amount = 5000.0,
             currencyCode = "INR"
         )
-        assertEquals("বস, মাসিক বাজেট ৫০০০ টাকা অ্যাড করে দিয়েছি।", budget)
+        assertEquals("আরে বস, মাসিক বাজেট ৫০০০ টাকা অ্যাড করে দিয়েছি!", budget)
     }
 }
 
