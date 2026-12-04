@@ -88,6 +88,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ExpenseEntity
+import com.example.data.remote.BabyConversationTurn
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
 import com.example.ui.viewmodel.AiVoiceUiState
@@ -106,6 +107,10 @@ fun AiVoiceExpenseDialog(
     categories: List<CategoryEntity>,
     currencySymbol: String,
     language: String,
+    conversationHistory: List<BabyConversationTurn> = emptyList(),
+    autoListenTrigger: Int = 0,
+    isBabySpeaking: Boolean = false,
+    onStopSpeaking: () -> Unit = {},
     onClose: () -> Unit,
     onSubmitAudio: (ByteArray) -> Unit,
     onSubmitText: (String) -> Unit,
@@ -120,6 +125,8 @@ fun AiVoiceExpenseDialog(
     val scope = rememberCoroutineScope()
     val isBn = language == "bn"
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
+
+    var handsFreeAutoListen by remember { mutableStateOf(true) }
 
     val currentOnSubmitText by rememberUpdatedState(onSubmitText)
     val currentOnSubmitAudio by rememberUpdatedState(onSubmitAudio)
@@ -224,6 +231,7 @@ fun AiVoiceExpenseDialog(
     }
 
     fun startLiveSpeechListening(langOverride: String = speechLangTag) {
+        onStopSpeaking()
         if (!speechAvailable || useLegacyAudioFallback) {
             startLegacyRecorderInternal()
             return
@@ -470,6 +478,17 @@ fun AiVoiceExpenseDialog(
         }
     }
 
+    // Hands-free follow-up: when Baby finishes talking and asked a question or expects a reply, auto-open mic
+    LaunchedEffect(autoListenTrigger) {
+        if (autoListenTrigger > 0 && isOpen && handsFreeAutoListen && hasMicPermission && !isRecording) {
+            delay(250L)
+            if (isOpen && !isRecording && !isBabySpeaking) {
+                onResetState()
+                startRecordingInternal()
+            }
+        }
+    }
+
     LaunchedEffect(isRecording) {
         while (isRecording) {
             delay(1000L)
@@ -559,32 +578,56 @@ fun AiVoiceExpenseDialog(
                         }
                         Column {
                             Text(
-                                text = if (isBn) "AI ভয়েস খরচ যোগ" else "AI Voice Expense",
+                                text = if (isBn) "বেবী AI অ্যাসিস্ট্যান্ট" else "Baby AI Assistant",
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Text(
-                                text = if (isBn) "যেকোনো খরচের কথা বললেই অটো যোগ হবে"
-                                else "Speak naturally — live text & instant add",
+                                text = if (isBn) "মানুষের মতো কথা বলুন • যা বলবেন তাই করবে"
+                                else "Talk naturally like a friend • Full app control",
                                 fontSize = 11.5.sp,
                                 color = Color(0xFF94A3B8)
                             )
                         }
                     }
 
-                    IconButton(
-                        onClick = {
-                            releaseAllAudio()
-                            onClose()
-                        },
-                        modifier = Modifier.testTag("ai_voice_close_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = Color(0xFF94A3B8)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (handsFreeAutoListen) MintPrimary.copy(alpha = 0.16f) else Color(0xFF10192A))
+                                .border(
+                                    1.dp,
+                                    if (handsFreeAutoListen) MintPrimary else Color(0xFF1E293B),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { handsFreeAutoListen = !handsFreeAutoListen }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                .testTag("ai_voice_handsfree_toggle")
+                        ) {
+                            Text(
+                                text = if (handsFreeAutoListen) "অটো শুনুন ON" else "অটো OFF",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (handsFreeAutoListen) MintPrimary else Color(0xFF94A3B8)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                releaseAllAudio()
+                                onStopSpeaking()
+                                onClose()
+                            },
+                            modifier = Modifier.testTag("ai_voice_close_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = Color(0xFF94A3B8)
+                            )
+                        }
                     }
                 }
 
@@ -636,31 +679,108 @@ fun AiVoiceExpenseDialog(
                     is AiVoiceUiState.Success -> {
                         Box(
                             modifier = Modifier
-                                .size(64.dp)
+                                .size(60.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF064E3B)),
+                                .background(if (isBabySpeaking) Color(0xFF082F49) else Color(0xFF064E3B))
+                                .border(
+                                    1.5.dp,
+                                    if (isBabySpeaking) Color(0xFF06B6D4) else MintPrimary,
+                                    CircleShape
+                                )
+                                .clickable {
+                                    if (isBabySpeaking) {
+                                        onStopSpeaking()
+                                    } else if (!uiState.spokenConfirmation.isNullOrBlank()) {
+                                        onReplayVoice(uiState.spokenConfirmation)
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Added",
-                                tint = MintPrimary,
-                                modifier = Modifier.size(36.dp)
+                                imageVector = if (isBabySpeaking) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.CheckCircle,
+                                contentDescription = if (isBabySpeaking) "Baby speaking" else "Done",
+                                tint = if (isBabySpeaking) Color(0xFF38BDF8) else MintPrimary,
+                                modifier = Modifier.size(30.dp)
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        Text(
-                            text = if (isBn) "${uiState.addedExpenses.size}টি খরচ অটো যোগ হয়েছে!"
-                            else "${uiState.addedExpenses.size} Expense(s) Added!",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                        if (!uiState.actionBadge.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(MintPrimary.copy(alpha = 0.16f))
+                                    .border(1.dp, MintPrimary.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = uiState.actionBadge,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MintPrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
 
-                        if (!uiState.spokenConfirmation.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                        // Compact human-like chat conversation log
+                        val displayTurns = conversationHistory.takeLast(4)
+                        if (displayTurns.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF070D18))
+                                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                displayTurns.forEach { turn ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = if (turn.isUser) Arrangement.End else Arrangement.Start
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.88f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    if (turn.isUser) Color(0xFF162032) else Color(0xFF062522)
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (turn.isUser) Color(0xFF283548) else MintPrimary.copy(alpha = 0.35f),
+                                                    RoundedCornerShape(12.dp)
+                                                )
+                                                .clickable(enabled = !turn.isUser) {
+                                                    onReplayVoice(turn.text)
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
+                                            if (!turn.isUser) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                                    contentDescription = "Replay Baby voice",
+                                                    tint = MintPrimary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = if (turn.isUser) turn.text else "বেবী: ${turn.text}",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (turn.isUser) FontWeight.Normal else FontWeight.Medium,
+                                                color = if (turn.isUser) Color(0xFFCBD5E1) else Color(0xFFA7F3D0),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (!uiState.spokenConfirmation.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -687,17 +807,19 @@ fun AiVoiceExpenseDialog(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
-                        } else if (uiState.transcript.isNotBlank()) {
+                        }
+
+                        if (isBabySpeaking) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "\"${uiState.transcript}\"",
-                                fontSize = 12.sp,
-                                color = Color(0xFF94A3B8),
-                                textAlign = TextAlign.Center
+                                text = "বেবী কথা বলছে... বলার জন্য নিচে ট্যাপ করুন",
+                                fontSize = 11.sp,
+                                color = Color(0xFF38BDF8),
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         uiState.addedExpenses.forEach { exp ->
                             val catName = categoryMap[exp.categoryId]?.name ?: "Other"

@@ -1,11 +1,15 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -14,8 +18,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.remote.configureAppCheck
 import com.example.ui.components.AddBudgetDialog
@@ -39,6 +53,7 @@ import com.example.ui.screens.TransactionsScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.ExpenseViewModel
 import com.example.util.AppStrings
+import com.example.util.BabyWakeWordListener
 import com.example.util.NotificationHelper
 
 class MainActivity : ComponentActivity() {
@@ -111,6 +126,80 @@ fun MainAppContent(
     val showNotificationsDialog by viewModel.showNotificationsDialog.collectAsStateWithLifecycle()
     val previewPhotoPath by viewModel.previewPhotoPath.collectAsStateWithLifecycle()
 
+    val babyHistory by viewModel.babyHistory.collectAsStateWithLifecycle()
+    val babyAutoListenTrigger by viewModel.babyAutoListenTrigger.collectAsStateWithLifecycle()
+    val isBabySpeaking by viewModel.isBabySpeaking.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppResumed by remember { mutableStateOf(true) }
+    var hasMicPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var askedMicOnce by remember { mutableStateOf(false) }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasMicPermission = granted
+        if (granted && !settings.wakeWordEnabled) {
+            viewModel.setWakeWordEnabled(true)
+        }
+    }
+
+    val wakeWordListener = remember(context) {
+        BabyWakeWordListener(context) { initialCmd ->
+            viewModel.openAiVoiceDialog(
+                initialCommand = initialCmd,
+                greetFirst = initialCmd.isNullOrBlank()
+            )
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isAppResumed = true
+                    hasMicPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                }
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> isAppResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            wakeWordListener.release()
+        }
+    }
+
+    LaunchedEffect(settings.wakeWordEnabled, hasMicPermission) {
+        if (settings.wakeWordEnabled && !hasMicPermission && !askedMicOnce) {
+            askedMicOnce = true
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val shouldListenWakeWord = isAppResumed &&
+        settings.wakeWordEnabled &&
+        hasMicPermission &&
+        !showAiVoiceDialog &&
+        !showExpenseDialog &&
+        !isBabySpeaking &&
+        wakeWordListener.isSupported
+
+    LaunchedEffect(shouldListenWakeWord) {
+        wakeWordListener.updateActiveState(shouldListenWakeWord)
+    }
+
     // Back handling: If on secondary tab, back button returns to dashboard
     BackHandler(enabled = currentTab != "dashboard") {
         viewModel.setTab("dashboard")
@@ -125,6 +214,15 @@ fun MainAppContent(
                     isDarkMode = isDark,
                     unreadNotificationCount = unreadNotificationCount,
                     onAiVoiceClick = null,
+                    wakeWordEnabled = settings.wakeWordEnabled,
+                    isWakeWordListening = shouldListenWakeWord,
+                    onWakeWordToggle = {
+                        if (!hasMicPermission) {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            viewModel.setWakeWordEnabled(!settings.wakeWordEnabled)
+                        }
+                    },
                     onNotificationClick = { viewModel.showNotificationsDialog.value = true }
                 )
             }
@@ -352,8 +450,15 @@ fun MainAppContent(
                         onOpenNotificationsCenter = { viewModel.showNotificationsDialog.value = true },
                         voiceFeedbackEnabled = settings.voiceFeedbackEnabled,
                         aiVoiceName = settings.aiVoiceName,
+                        wakeWordEnabled = settings.wakeWordEnabled,
                         onVoiceFeedbackEnabledChange = { viewModel.setVoiceFeedbackEnabled(it) },
                         onAiVoiceNameChange = { viewModel.setAiVoiceName(it) },
+                        onWakeWordEnabledChange = { enabled ->
+                            if (enabled && !hasMicPermission) {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                            viewModel.setWakeWordEnabled(enabled)
+                        },
                         onTestVoiceFeedback = { viewModel.testVoiceFeedback() }
                     )
                 }
@@ -399,9 +504,12 @@ fun MainAppContent(
         categories = categories,
         currencySymbol = settings.currencySymbol,
         language = settings.language,
+        conversationHistory = babyHistory,
+        autoListenTrigger = babyAutoListenTrigger,
+        isBabySpeaking = isBabySpeaking,
+        onStopSpeaking = { viewModel.stopBabyVoice() },
         onClose = {
-            viewModel.showAiVoiceDialog.value = false
-            viewModel.resetAiVoiceState()
+            viewModel.closeAiVoiceDialog()
         },
         onSubmitAudio = { bytes ->
             viewModel.processAiVoiceAudio(bytes)
@@ -413,8 +521,7 @@ fun MainAppContent(
             viewModel.deleteExpense(id)
         },
         onEditExpense = { exp ->
-            viewModel.showAiVoiceDialog.value = false
-            viewModel.resetAiVoiceState()
+            viewModel.closeAiVoiceDialog()
             viewModel.editingExpense.value = exp
             viewModel.showExpenseDialog.value = true
         },

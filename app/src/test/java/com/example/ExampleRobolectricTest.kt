@@ -201,5 +201,25 @@ class ExampleRobolectricTest {
         val recurring = com.example.util.BengaliVoiceAnnouncer.buildRecurringAddedMessage("বাসা ভাড়া", 12000.0, "BDT")
         assertEquals("আরে বস, নিয়মিত খরচ বাসা ভাড়া, ১২০০০ টাকা অ্যাড করে দিয়েছি!", recurring)
     }
+
+    @Test
+    fun `BabyWakeWordListener detects Baby wake word and extracts command`() {
+        assertTrue(com.example.util.BabyWakeWordListener.containsWakeWord("বেবী"))
+        assertNull(com.example.util.BabyWakeWordListener.extractCommandAfterWakeWord("বেবী"))
+
+        assertTrue(com.example.util.BabyWakeWordListener.containsWakeWord("হেই বেবী আজকে চা ৩০ টাকা"))
+        assertEquals(
+            "আজকে চা ৩০ টাকা",
+            com.example.util.BabyWakeWordListener.extractCommandAfterWakeWord("হেই বেবী আজকে চা ৩০ টাকা")
+        )
+
+        assertTrue(com.example.util.BabyWakeWordListener.containsWakeWord("Baby open reports"))
+        assertEquals(
+            "open reports",
+            com.example.util.BabyWakeWordListener.extractCommandAfterWakeWord("Baby open reports")
+        )
+
+        assertFalse(com.example.util.BabyWakeWordListener.containsWakeWord("আজকে চা ৩০ টাকা"))
+    }
 }
 

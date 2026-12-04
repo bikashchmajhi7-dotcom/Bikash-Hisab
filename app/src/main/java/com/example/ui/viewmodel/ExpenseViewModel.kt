@@ -14,6 +14,9 @@ import com.example.data.local.RecurringEntity
 import com.example.data.preferences.AppSettings
 import com.example.data.preferences.UserPreferences
 import com.example.data.remote.AiExpenseParser
+import com.example.data.remote.BabyActionType
+import com.example.data.remote.BabyAssistantResult
+import com.example.data.remote.BabyConversationTurn
 import com.example.data.remote.FirestoreCloudSyncRepository
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.ParsedExpenseItem
@@ -59,7 +62,9 @@ sealed interface AiVoiceUiState {
     data class Success(
         val transcript: String,
         val addedExpenses: List<ExpenseEntity>,
-        val spokenConfirmation: String? = null
+        val spokenConfirmation: String? = null,
+        val actionBadge: String? = null,
+        val shouldKeepListening: Boolean = true
     ) : AiVoiceUiState
     data class Error(
         val message: String,
@@ -89,6 +94,14 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     private val _aiVoiceUiState = MutableStateFlow<AiVoiceUiState>(AiVoiceUiState.Idle)
     val aiVoiceUiState: StateFlow<AiVoiceUiState> = _aiVoiceUiState.asStateFlow()
+
+    private val _babyHistory = MutableStateFlow<List<BabyConversationTurn>>(emptyList())
+    val babyHistory: StateFlow<List<BabyConversationTurn>> = _babyHistory.asStateFlow()
+
+    private val _babyAutoListenTrigger = MutableStateFlow(0)
+    val babyAutoListenTrigger: StateFlow<Int> = _babyAutoListenTrigger.asStateFlow()
+
+    val isBabySpeaking: StateFlow<Boolean> = voiceAnnouncer.isSpeaking
 
     val allExpenses: StateFlow<List<ExpenseEntity>> = repository.allExpenses
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -290,15 +303,50 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // AI Voice & Receipt Parsing
-    fun openAiVoiceDialog() {
+    // AI Voice Conversation ("Baby" Assistant) & Receipt Parsing
+    fun openAiVoiceDialog(initialCommand: String? = null, greetFirst: Boolean = false) {
         voiceAnnouncer.warmUp()
+        _babyHistory.value = emptyList()
         _aiVoiceUiState.value = AiVoiceUiState.Idle
         showAiVoiceDialog.value = true
+
+        val cleanCommand = initialCommand?.trim()
+        if (!cleanCommand.isNullOrBlank()) {
+            processAiVoiceText(cleanCommand)
+        } else if (greetFirst) {
+            val greeting = "হ্যাঁ বস, বলো কী করতে হবে? খরচ লিখবো নাকি কোনো হিসাব দেখবো?"
+            _babyHistory.value = listOf(BabyConversationTurn(isUser = false, text = greeting))
+            _aiVoiceUiState.value = AiVoiceUiState.Success(
+                transcript = "বেবী",
+                addedExpenses = emptyList(),
+                spokenConfirmation = greeting,
+                actionBadge = "বেবী প্রস্তুত",
+                shouldKeepListening = true
+            )
+            voiceAnnouncer.speak(
+                message = greeting,
+                voiceName = settings.value.aiVoiceName,
+                onComplete = {
+                    if (showAiVoiceDialog.value) {
+                        _babyAutoListenTrigger.value += 1
+                    }
+                }
+            )
+        }
+    }
+
+    fun closeAiVoiceDialog() {
+        showAiVoiceDialog.value = false
+        voiceAnnouncer.stop()
+        _aiVoiceUiState.value = AiVoiceUiState.Idle
     }
 
     fun speakBengaliConfirmation(message: String) {
         voiceAnnouncer.speak(message, voiceName = settings.value.aiVoiceName)
+    }
+
+    fun stopBabyVoice() {
+        voiceAnnouncer.stop()
     }
 
     fun resetAiVoiceState() {
@@ -310,12 +358,16 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             _aiVoiceUiState.value = AiVoiceUiState.Processing()
             try {
                 val categories = repository.allCategories.first()
-                val result = aiExpenseParser.parseFromAudio(
+                val snapshot = buildLiveAppSnapshotPrompt()
+                val result = aiExpenseParser.converseWithBaby(
+                    userText = null,
                     audioBytes = audioBytes,
+                    history = _babyHistory.value,
+                    appSnapshotPrompt = snapshot,
                     categories = categories,
                     currencyCode = settings.value.currencyCode
                 )
-                handleParsedAiResult(result.transcript, result.items)
+                handleBabyResult(result)
             } catch (e: TimeoutCancellationException) {
                 Log.e(VM_TAG, "AI voice audio parsing timed out", e)
                 _aiVoiceUiState.value = AiVoiceUiState.Error(
@@ -343,12 +395,16 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             _aiVoiceUiState.value = AiVoiceUiState.Processing(transcript = trimmed)
             try {
                 val categories = repository.allCategories.first()
-                val result = aiExpenseParser.parseFromText(
+                val snapshot = buildLiveAppSnapshotPrompt()
+                val result = aiExpenseParser.converseWithBaby(
                     userText = trimmed,
+                    audioBytes = null,
+                    history = _babyHistory.value,
+                    appSnapshotPrompt = snapshot,
                     categories = categories,
                     currencyCode = settings.value.currencyCode
                 )
-                handleParsedAiResult(result.transcript.ifBlank { trimmed }, result.items)
+                handleBabyResult(result)
             } catch (e: TimeoutCancellationException) {
                 Log.e(VM_TAG, "AI text parsing timed out", e)
                 _aiVoiceUiState.value = AiVoiceUiState.Error(
@@ -364,7 +420,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: Exception) {
                 Log.e(VM_TAG, "AI text parsing failed", e)
                 _aiVoiceUiState.value = AiVoiceUiState.Error(
-                    message = e.localizedMessage ?: "Failed to parse expense text.",
+                    message = e.localizedMessage ?: "Failed to parse message.",
                     transcript = trimmed
                 )
             }
@@ -395,75 +451,239 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private suspend fun handleParsedAiResult(transcript: String, items: List<ParsedExpenseItem>) {
+    private suspend fun buildLiveAppSnapshotPrompt(): String {
+        val expenses = repository.allExpenses.first()
+        val budgets = repository.allBudgets.first()
+        val categories = repository.allCategories.first().associateBy { it.id }
+        val todayStr = AppFormatters.getTodayDate()
+        val monthPrefix = todayStr.take(7)
+
+        val todayTotal = expenses.filter { it.expenseDate == todayStr }.sumOf { it.amount }
+        val monthTotal = expenses.filter { it.expenseDate.startsWith(monthPrefix) }.sumOf { it.amount }
+        val recentLines = expenses.take(8).joinToString("; ") { exp ->
+            val cat = categories[exp.categoryId]?.nameBn ?: categories[exp.categoryId]?.name ?: exp.categoryId
+            "${exp.description} (${exp.amount} ${exp.currency}, $cat, ${exp.expenseDate})"
+        }.ifBlank { "No expenses yet" }
+
+        val budgetLines = budgets.joinToString("; ") { b ->
+            val label = if (b.budgetType == "monthly") "Monthly Overall" else (categories[b.categoryId]?.nameBn ?: "Category")
+            val spent = expenses.filter { e ->
+                e.expenseDate >= b.periodStart && e.expenseDate <= b.periodEnd &&
+                    (b.budgetType == "monthly" || e.categoryId == b.categoryId)
+            }.sumOf { it.amount }
+            "$label: spent $spent / ${b.amount}"
+        }.ifBlank { "No budgets configured" }
+
+        return """
+            Today: $todayStr
+            Currency: ${settings.value.currencyCode} (${settings.value.currencySymbol})
+            Current Tab: ${_currentTab.value}
+            App Language: ${settings.value.language}
+            Dark Mode: ${settings.value.isDarkMode}
+            Today Total: $todayTotal
+            This Month Total: $monthTotal
+            Active Budgets: $budgetLines
+            Recent Expenses: $recentLines
+        """.trimIndent()
+    }
+
+    private suspend fun handleBabyResult(result: BabyAssistantResult) {
         val isBn = settings.value.language == "bn"
-        if (items.isEmpty()) {
-            _aiVoiceUiState.value = AiVoiceUiState.Error(
-                message = if (isBn) {
-                    "খরচের সঠিক টাকা বোঝা যায়নি। টাকার অঙ্কসহ আবার বলুন (যেমন: 'দুপুরের খাবার ১৫০ টাকা')।"
+        val savedExpenses = mutableListOf<ExpenseEntity>()
+        var actionBadge: String? = null
+        var overrideReply: String? = null
+
+        when (result.actionType) {
+            BabyActionType.ADD_EXPENSES -> {
+                if (result.expenses.isNotEmpty()) {
+                    val nowTime = AppFormatters.getCurrentTime()
+                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    for (item in result.expenses) {
+                        val cal = Calendar.getInstance()
+                        cal.add(Calendar.DAY_OF_YEAR, item.dateOffsetDays)
+                        val dateStr = sdf.format(cal.time)
+                        val entity = ExpenseEntity(
+                            amount = item.amount,
+                            currency = settings.value.currencyCode,
+                            categoryId = item.categoryId,
+                            subcategoryId = item.subcategory,
+                            description = item.description,
+                            expenseDate = dateStr,
+                            expenseTime = nowTime,
+                            paymentMethod = item.paymentMethod,
+                            notes = item.notes
+                        )
+                        val newId = repository.insertExpense(entity)
+                        savedExpenses.add(entity.copy(id = newId))
+                    }
+                    val totalAdded = savedExpenses.sumOf { it.amount }
+                    val sym = settings.value.currencySymbol
+                    if (settings.value.notificationsEnabled) {
+                        repository.insertNotificationIfNew(
+                            title = if (isBn) "বেবী AI খরচ যোগ করেছে" else "Expense Added by Baby AI",
+                            message = "${savedExpenses.size}টি খরচ (${AppFormatters.formatAmount(totalAdded, sym, showDecimals = false)}): ${savedExpenses.joinToString(", ") { it.description }}",
+                            type = "ai_expense"
+                        )
+                    }
+                    checkBudgetThresholdsAndNotify()
+                    scheduleAutoBackup()
+                    actionBadge = "${savedExpenses.size}টি খরচ যোগ হয়েছে"
+                }
+            }
+
+            BabyActionType.DELETE_LAST_EXPENSE -> {
+                val latest = allExpenses.value.firstOrNull()
+                if (latest != null) {
+                    repository.deleteExpenseById(latest.id)
+                    if (latest.photoPath != null && allExpenses.value.none { it.id != latest.id && it.photoPath == latest.photoPath }) {
+                        ReceiptImageHelper.deleteReceiptFile(latest.photoPath)
+                    }
+                    scheduleAutoBackup()
+                    val amtStr = BengaliVoiceAnnouncer.formatAmountBengali(latest.amount, latest.currency)
+                    overrideReply = "আরে বস, '${latest.description}' ($amtStr) ডিলিট করে দিয়েছি! আর কিছু ঠিক করবো?"
+                    actionBadge = "খরচ ডিলিট হয়েছে"
                 } else {
-                    "Could not detect an expense amount. Please mention the amount and try again."
-                },
-                transcript = transcript
-            )
-            return
+                    overrideReply = "বস, এখন ডিলিট করার মতো কোনো খরচ নেই! নতুন কিছু অ্যাড করবো?"
+                }
+            }
+
+            BabyActionType.ADD_BUDGET -> {
+                val bCmd = result.budget
+                if (bCmd != null && bCmd.amount > 0) {
+                    val cal = Calendar.getInstance()
+                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    cal.set(Calendar.DAY_OF_MONTH, 1)
+                    val startStr = sdf.format(cal.time)
+                    cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+                    val endStr = sdf.format(cal.time)
+                    repository.insertBudget(
+                        BudgetEntity(
+                            budgetType = bCmd.budgetType,
+                            categoryId = bCmd.categoryId,
+                            amount = bCmd.amount,
+                            periodStart = startStr,
+                            periodEnd = endStr,
+                            warningThreshold = bCmd.warningThreshold
+                        )
+                    )
+                    checkBudgetThresholdsAndNotify()
+                    scheduleAutoBackup()
+                    actionBadge = "বাজেট সেট হয়েছে"
+                }
+            }
+
+            BabyActionType.ADD_CATEGORY -> {
+                val cCmd = result.category
+                if (cCmd != null) {
+                    val catId = "cat_custom_${System.currentTimeMillis()}"
+                    repository.insertCategory(
+                        CategoryEntity(
+                            id = catId,
+                            name = cCmd.name,
+                            nameBn = cCmd.nameBn,
+                            icon = "Tag",
+                            colorHex = "#10B981",
+                            subcategoriesJson = "",
+                            isDefault = false
+                        )
+                    )
+                    actionBadge = "ক্যাটাগরি তৈরি: ${cCmd.nameBn}"
+                }
+            }
+
+            BabyActionType.ADD_RECURRING -> {
+                val rCmd = result.recurring
+                if (rCmd != null && rCmd.amount > 0) {
+                    repository.insertRecurring(
+                        RecurringEntity(
+                            title = rCmd.title,
+                            amount = rCmd.amount,
+                            categoryId = rCmd.categoryId,
+                            paymentMethod = rCmd.paymentMethod,
+                            frequency = rCmd.frequency,
+                            dayOfMonth = rCmd.dayOfMonth,
+                            notes = "Added via Baby AI"
+                        )
+                    )
+                    actionBadge = "নিয়মিত খরচ যোগ হয়েছে"
+                }
+            }
+
+            BabyActionType.NAVIGATE_TAB -> {
+                val dest = result.targetTab?.lowercase()
+                val validTabs = setOf("dashboard", "transactions", "budgets", "reports", "categories", "recurring", "settings")
+                if (dest != null && dest in validTabs) {
+                    setTab(dest)
+                    actionBadge = "পেজ: $dest"
+                }
+            }
+
+            BabyActionType.SET_THEME -> {
+                when (result.themeMode?.lowercase()) {
+                    "light" -> setTheme(isDark = false, isSystem = false)
+                    "system" -> setTheme(isDark = settings.value.isDarkMode, isSystem = true)
+                    else -> setTheme(isDark = true, isSystem = false)
+                }
+                actionBadge = "থিম আপডেট হয়েছে"
+            }
+
+            BabyActionType.SET_LANGUAGE -> {
+                val code = result.languageCode?.lowercase()
+                if (code in setOf("bn", "en", "hi")) {
+                    setLanguage(code!!)
+                    actionBadge = "ভাষা পরিবর্তন হয়েছে"
+                }
+            }
+
+            BabyActionType.BACKUP_CLOUD -> {
+                if (authManager.currentUser() != null) {
+                    backupToCloud()
+                    actionBadge = "ক্লাউড ব্যাকআপ চালু"
+                } else {
+                    setTab("settings")
+                    overrideReply = "বস, জিমেইল ব্যাকআপ নিতে আগে সেটিংস থেকে গুগল সাইন-ইন করে নাও! আমি সেটিংস খুলে দিয়েছি।"
+                }
+            }
+
+            BabyActionType.CONVERSATION_ONLY -> Unit
         }
 
-        val savedList = mutableListOf<ExpenseEntity>()
-        val nowTime = AppFormatters.getCurrentTime()
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val combinedReply = (overrideReply ?: buildString {
+            append(result.replyText.trim())
+            val q = result.followUpQuestion?.trim()
+            if (!q.isNullOrBlank() && !result.replyText.contains(q, ignoreCase = true)) {
+                append(" ")
+                append(q)
+            }
+        }).trim()
 
-        for (item in items) {
-            val cal = Calendar.getInstance()
-            cal.add(Calendar.DAY_OF_YEAR, item.dateOffsetDays)
-            val dateStr = sdf.format(cal.time)
-            val entity = ExpenseEntity(
-                amount = item.amount,
-                currency = settings.value.currencyCode,
-                categoryId = item.categoryId,
-                subcategoryId = item.subcategory,
-                description = item.description,
-                expenseDate = dateStr,
-                expenseTime = nowTime,
-                paymentMethod = item.paymentMethod,
-                notes = item.notes
-            )
-            val newId = repository.insertExpense(entity)
-            savedList.add(entity.copy(id = newId))
-        }
+        val updatedHistory = _babyHistory.value.toMutableList().apply {
+            if (result.transcript.isNotBlank()) {
+                add(BabyConversationTurn(isUser = true, text = result.transcript))
+            }
+            add(BabyConversationTurn(isUser = false, text = combinedReply))
+        }.takeLast(12)
+        _babyHistory.value = updatedHistory
 
-        val totalAdded = savedList.sumOf { it.amount }
-        val sym = settings.value.currencySymbol
-        val summaryTitle = if (isBn) "AI দিয়ে খরচ যোগ হয়েছে" else "AI Expense Added"
-        val summaryMsg = if (isBn) {
-            "${savedList.size}টি খরচ (${AppFormatters.formatAmount(totalAdded, sym, showDecimals = false)}) অটো যোগ হয়েছে: ${savedList.joinToString(", ") { it.description }}"
-        } else {
-            "Added ${savedList.size} expense(s) (${AppFormatters.formatAmount(totalAdded, sym, showDecimals = false)}): ${savedList.joinToString(", ") { it.description }}"
-        }
-
-        if (settings.value.notificationsEnabled) {
-            repository.insertNotificationIfNew(
-                title = summaryTitle,
-                message = summaryMsg,
-                type = "ai_expense"
-            )
-        }
-
-        checkBudgetThresholdsAndNotify()
-        val spokenConfirmation = BengaliVoiceAnnouncer.buildMultipleExpensesAddedMessage(
-            items = savedList.map { it.description to it.amount },
-            currencyCode = settings.value.currencyCode
-        )
-        if (settings.value.voiceFeedbackEnabled) {
-            voiceAnnouncer.speak(spokenConfirmation, voiceName = settings.value.aiVoiceName)
-        }
-
-        scheduleAutoBackup()
         _aiVoiceUiState.value = AiVoiceUiState.Success(
-            transcript = transcript,
-            addedExpenses = savedList,
-            spokenConfirmation = spokenConfirmation
+            transcript = result.transcript,
+            addedExpenses = savedExpenses,
+            spokenConfirmation = combinedReply,
+            actionBadge = actionBadge,
+            shouldKeepListening = result.shouldKeepListening
         )
+
+        if (settings.value.voiceFeedbackEnabled) {
+            voiceAnnouncer.speak(
+                message = combinedReply,
+                voiceName = settings.value.aiVoiceName,
+                onComplete = {
+                    if (result.shouldKeepListening && showAiVoiceDialog.value) {
+                        _babyAutoListenTrigger.value += 1
+                    }
+                }
+            )
+        }
     }
 
     // Category CRUD
@@ -784,15 +1004,19 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         userPreferences.updateAiVoiceName(voiceName)
         if (settings.value.voiceFeedbackEnabled) {
             voiceAnnouncer.speak(
-                message = "আরে বস, এখন থেকে আমি এই ভয়েসে কথা বলবো!",
+                message = "আরে বস, আমি বেবী! এখন থেকে এই ভয়েসে তোমার সাথে কথা বলবো।",
                 voiceName = voiceName
             )
         }
     }
 
+    fun setWakeWordEnabled(enabled: Boolean) {
+        userPreferences.updateWakeWordEnabled(enabled)
+    }
+
     fun testVoiceFeedback() {
         voiceAnnouncer.speak(
-            message = "আরে বস, চা ত্রিশ টাকা অ্যাড করে দিয়েছি! আমি তোমার বন্ধু হিসাব সহকারী।",
+            message = "আরে বস, আমি বেবী! আজকে কী খরচ অ্যাড করবো নাকি কোনো হিসাব বলবো?",
             voiceName = settings.value.aiVoiceName
         )
     }

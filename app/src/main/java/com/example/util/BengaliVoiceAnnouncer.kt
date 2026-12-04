@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
@@ -30,6 +31,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -73,6 +77,11 @@ class BengaliVoiceAnnouncer(context: Context) {
     @Volatile
     private var pendingFallbackMessage: String? = null
 
+    private var pendingFallbackOnComplete: (() -> Unit)? = null
+
+    private val _isSpeaking = MutableStateFlow(false)
+    val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
+
     private val pcmCache = ConcurrentHashMap<String, ByteArray>()
     private val modelCache = ConcurrentHashMap<String, GenerativeModel>()
 
@@ -98,39 +107,61 @@ class BengaliVoiceAnnouncer(context: Context) {
         ensureFallbackTtsInitialized()
     }
 
-    fun speak(message: String, voiceName: String = DEFAULT_VOICE_ID) {
+    fun speak(
+        message: String,
+        voiceName: String = DEFAULT_VOICE_ID,
+        onComplete: (() -> Unit)? = null
+    ) {
         val cleanText = message.trim()
-        if (cleanText.isEmpty()) return
+        if (cleanText.isEmpty()) {
+            onComplete?.invoke()
+            return
+        }
 
         currentSpeechJob?.cancel()
         stopActiveAudio()
 
         currentSpeechJob = scope.launch {
-            val cacheKey = "$voiceName::$cleanText"
-            val cachedPcm = pcmCache[cacheKey]
-            if (cachedPcm != null && cachedPcm.isNotEmpty()) {
-                try {
-                    playPcmBuffer(cachedPcm)
-                    return@launch
+            _isSpeaking.value = true
+            try {
+                val cacheKey = "$voiceName::$cleanText"
+                val cachedPcm = pcmCache[cacheKey]
+                if (cachedPcm != null && cachedPcm.isNotEmpty()) {
+                    try {
+                        playPcmBuffer(cachedPcm)
+                        withContext(Dispatchers.Main) {
+                            _isSpeaking.value = false
+                            onComplete?.invoke()
+                        }
+                        return@launch
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TTS_TAG, "Cached PCM playback failed, regenerating", e)
+                    }
+                }
+
+                val streamed = try {
+                    synthesizeAndPlayWithFailover(cleanText, voiceName, cacheKey)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TTS_TAG, "Cached PCM playback failed, regenerating", e)
+                    Log.w(TTS_TAG, "Gemini natural voice failed (${e.message}), falling back to Android TTS")
+                    false
                 }
-            }
 
-            val streamed = try {
-                synthesizeAndPlayWithFailover(cleanText, voiceName, cacheKey)
+                if (streamed) {
+                    withContext(Dispatchers.Main) {
+                        _isSpeaking.value = false
+                        onComplete?.invoke()
+                    }
+                } else {
+                    currentCoroutineContext().ensureActive()
+                    speakWithAndroidTtsFallback(cleanText, onComplete)
+                }
             } catch (e: CancellationException) {
+                _isSpeaking.value = false
                 throw e
-            } catch (e: Exception) {
-                Log.w(TTS_TAG, "Gemini natural voice failed (${e.message}), falling back to Android TTS")
-                false
-            }
-
-            if (!streamed) {
-                currentCoroutineContext().ensureActive()
-                speakWithAndroidTtsFallback(cleanText)
             }
         }
     }
@@ -339,11 +370,36 @@ class BengaliVoiceAnnouncer(context: Context) {
             fallbackTts = TextToSpeech(appContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     configureFallbackLocale()
+                    fallbackTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {
+                            _isSpeaking.value = true
+                        }
+
+                        override fun onDone(utteranceId: String?) {
+                            _isSpeaking.value = false
+                            val cb = pendingFallbackOnComplete
+                            pendingFallbackOnComplete = null
+                            if (cb != null) {
+                                scope.launch(Dispatchers.Main) { cb() }
+                            }
+                        }
+
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            _isSpeaking.value = false
+                            val cb = pendingFallbackOnComplete
+                            pendingFallbackOnComplete = null
+                            if (cb != null) {
+                                scope.launch(Dispatchers.Main) { cb() }
+                            }
+                        }
+                    })
                     isFallbackTtsReady = true
                     val queued = pendingFallbackMessage
+                    val queuedCb = pendingFallbackOnComplete
                     pendingFallbackMessage = null
                     if (!queued.isNullOrBlank()) {
-                        dispatchFallbackSpeak(queued)
+                        dispatchFallbackSpeak(queued, queuedCb)
                     }
                 } else {
                     isFallbackTtsReady = false
@@ -373,32 +429,53 @@ class BengaliVoiceAnnouncer(context: Context) {
         engine.setPitch(1.03f)
     }
 
-    private suspend fun speakWithAndroidTtsFallback(message: String) {
+    private suspend fun speakWithAndroidTtsFallback(
+        message: String,
+        onComplete: (() -> Unit)? = null
+    ) {
         withContext(Dispatchers.Main) {
             if (!isFallbackInitStarted) {
                 pendingFallbackMessage = message
+                pendingFallbackOnComplete = onComplete
                 ensureFallbackTtsInitialized()
                 return@withContext
             }
             if (!isFallbackTtsReady) {
                 pendingFallbackMessage = message
+                pendingFallbackOnComplete = onComplete
                 return@withContext
             }
-            dispatchFallbackSpeak(message)
+            dispatchFallbackSpeak(message, onComplete)
         }
     }
 
-    private fun dispatchFallbackSpeak(message: String) {
-        val engine = fallbackTts ?: return
-        runCatching {
+    private fun dispatchFallbackSpeak(
+        message: String,
+        onComplete: (() -> Unit)? = null
+    ) {
+        val engine = fallbackTts ?: run {
+            _isSpeaking.value = false
+            onComplete?.invoke()
+            return
+        }
+        pendingFallbackOnComplete = onComplete
+        val result = runCatching {
             val params = Bundle().apply {
                 putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
             }
             engine.speak(message, TextToSpeech.QUEUE_FLUSH, params, "bikash_voice_${System.currentTimeMillis()}")
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result == TextToSpeech.ERROR) {
+            _isSpeaking.value = false
+            val cb = pendingFallbackOnComplete
+            pendingFallbackOnComplete = null
+            cb?.invoke()
         }
     }
 
     private fun stopActiveAudio() {
+        _isSpeaking.value = false
+        pendingFallbackOnComplete = null
         val track = activeAudioTrack
         activeAudioTrack = null
         if (track != null) {

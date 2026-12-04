@@ -127,8 +127,10 @@ fun SettingsScreen(
     onOpenNotificationsCenter: () -> Unit = {},
     voiceFeedbackEnabled: Boolean = true,
     aiVoiceName: String = BengaliVoiceAnnouncer.DEFAULT_VOICE_ID,
+    wakeWordEnabled: Boolean = true,
     onVoiceFeedbackEnabledChange: (Boolean) -> Unit = {},
     onAiVoiceNameChange: (String) -> Unit = {},
+    onWakeWordEnabledChange: (Boolean) -> Unit = {},
     onTestVoiceFeedback: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -293,6 +295,38 @@ fun SettingsScreen(
                                 checkedTrackColor = MintPrimary
                             ),
                             modifier = Modifier.testTag("settings_voice_feedback_switch")
+                        )
+                    }
+
+                    HorizontalDivider(color = cardBorder)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (currentLanguage == "bn") "\"বেবী\" বলেই AI চালু করুন" else "Wake Word: \"Baby\" (বেবী)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary
+                            )
+                            Text(
+                                text = if (currentLanguage == "bn") "অ্যাপে থাকাকালীন \"বেবী\" বললেই কথা শুরু করবে"
+                                else "Say \"Baby\" / \"বেবী\" anytime in app to open voice AI",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = wakeWordEnabled,
+                            onCheckedChange = onWakeWordEnabledChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color(0xFF062322),
+                                checkedTrackColor = MintPrimary
+                            ),
+                            modifier = Modifier.testTag("settings_wake_word_switch")
                         )
                     }
 

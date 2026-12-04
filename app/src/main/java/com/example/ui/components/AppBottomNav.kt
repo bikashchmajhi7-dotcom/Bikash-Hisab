@@ -196,7 +196,7 @@ fun AppBottomNav(
             }
         }
 
-        // Center AI / +Add Button: Tap to add expense, hold 1 second to open AI Voice
+        // Center AI / +Add Button: Tap to add expense, hold 0.5 second (500ms) to open AI Voice
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
@@ -227,7 +227,7 @@ fun AppBottomNav(
                             var longTriggered = false
                             val holdJob = scope.launch {
                                 val steps = 20
-                                val stepDelay = 1000L / steps
+                                val stepDelay = 500L / steps
                                 for (i in 1..steps) {
                                     delay(stepDelay)
                                     holdProgress = i.toFloat() / steps
