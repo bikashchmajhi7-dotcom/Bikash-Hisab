@@ -49,7 +49,7 @@ data class AuthUiState(
 
 sealed interface AiVoiceUiState {
     data object Idle : AiVoiceUiState
-    data object Processing : AiVoiceUiState
+    data class Processing(val transcript: String? = null) : AiVoiceUiState
     data class Success(
         val transcript: String,
         val addedExpenses: List<ExpenseEntity>
@@ -264,7 +264,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     fun processAiVoiceAudio(audioBytes: ByteArray) {
         viewModelScope.launch {
-            _aiVoiceUiState.value = AiVoiceUiState.Processing
+            _aiVoiceUiState.value = AiVoiceUiState.Processing()
             try {
                 val categories = repository.allCategories.first()
                 val result = aiExpenseParser.parseFromAudio(
@@ -294,17 +294,18 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun processAiVoiceText(inputText: String) {
-        if (inputText.isBlank()) return
+        val trimmed = inputText.trim()
+        if (trimmed.isBlank()) return
         viewModelScope.launch {
-            _aiVoiceUiState.value = AiVoiceUiState.Processing
+            _aiVoiceUiState.value = AiVoiceUiState.Processing(transcript = trimmed)
             try {
                 val categories = repository.allCategories.first()
                 val result = aiExpenseParser.parseFromText(
-                    userText = inputText,
+                    userText = trimmed,
                     categories = categories,
                     currencyCode = settings.value.currencyCode
                 )
-                handleParsedAiResult(result.transcript.ifBlank { inputText }, result.items)
+                handleParsedAiResult(result.transcript.ifBlank { trimmed }, result.items)
             } catch (e: TimeoutCancellationException) {
                 Log.e(VM_TAG, "AI text parsing timed out", e)
                 _aiVoiceUiState.value = AiVoiceUiState.Error(
@@ -312,14 +313,16 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                         "AI সময়মতো উত্তর দিতে পারেনি। অনুগ্রহ করে আবার চেষ্টা করুন।"
                     } else {
                         "AI request timed out. Please try again."
-                    }
+                    },
+                    transcript = trimmed
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(VM_TAG, "AI text parsing failed", e)
                 _aiVoiceUiState.value = AiVoiceUiState.Error(
-                    message = e.localizedMessage ?: "Failed to parse expense text."
+                    message = e.localizedMessage ?: "Failed to parse expense text.",
+                    transcript = trimmed
                 )
             }
         }

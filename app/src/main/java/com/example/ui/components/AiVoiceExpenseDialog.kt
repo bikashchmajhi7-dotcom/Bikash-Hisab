@@ -1,15 +1,21 @@
 package com.example.ui.components
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -56,9 +62,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +91,9 @@ import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
 import com.example.ui.viewmodel.AiVoiceUiState
 import com.example.util.AppFormatters
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 private const val VOICE_TAG = "AiVoiceDialog"
@@ -104,8 +115,28 @@ fun AiVoiceExpenseDialog(
     if (!isOpen) return
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isBn = language == "bn"
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
+
+    val currentOnSubmitText by rememberUpdatedState(onSubmitText)
+    val currentOnSubmitAudio by rememberUpdatedState(onSubmitAudio)
+
+    val speechAvailable = remember(context) {
+        try {
+            SpeechRecognizer.isRecognitionAvailable(context)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    var useLegacyAudioFallback by remember(speechAvailable) { mutableStateOf(!speechAvailable) }
+    var speechLangTag by remember(language) { mutableStateOf(if (language == "bn") "bn-BD" else "en-IN") }
+    var liveTranscript by remember { mutableStateOf("") }
+    var speechRms by remember { mutableFloatStateOf(0f) }
+    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var speechSubmitted by remember { mutableStateOf(false) }
+    var pendingStopJob by remember { mutableStateOf<Job?>(null) }
 
     var hasMicPermission by remember {
         mutableStateOf(
@@ -120,6 +151,18 @@ fun AiVoiceExpenseDialog(
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var audioFile by remember { mutableStateOf<File?>(null) }
 
+    fun destroySpeechRecognizerOnly() {
+        pendingStopJob?.cancel()
+        pendingStopJob = null
+        try {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+        }
+        speechRecognizer = null
+        speechRms = 0f
+    }
+
     fun releaseRecorderOnly() {
         try {
             recorder?.apply {
@@ -132,11 +175,18 @@ fun AiVoiceExpenseDialog(
         } catch (_: Exception) {
         }
         recorder = null
+        speechRms = 0f
+    }
+
+    fun releaseAllAudio() {
+        destroySpeechRecognizerOnly()
+        releaseRecorderOnly()
         isRecording = false
     }
 
-    fun startRecordingInternal() {
+    fun startLegacyRecorderInternal() {
         if (isRecording) return
+        destroySpeechRecognizerOnly()
         micErrorText = null
         try {
             val outFile = File(context.cacheDir, "ai_voice_${System.currentTimeMillis()}.m4a")
@@ -162,7 +212,7 @@ fun AiVoiceExpenseDialog(
             isRecording = true
         } catch (e: Exception) {
             Log.e(VOICE_TAG, "Unable to start MediaRecorder", e)
-            releaseRecorderOnly()
+            releaseAllAudio()
             micErrorText = if (isBn) {
                 "মাইক্রোফোন চালু করা যায়নি। নিচে লিখে পাঠান বা আবার চেষ্টা করুন।"
             } else {
@@ -171,11 +221,156 @@ fun AiVoiceExpenseDialog(
         }
     }
 
-    fun stopAndProcessAudio() {
+    fun startLiveSpeechListening(langOverride: String = speechLangTag) {
+        if (!speechAvailable || useLegacyAudioFallback) {
+            startLegacyRecorderInternal()
+            return
+        }
+        destroySpeechRecognizerOnly()
+        releaseRecorderOnly()
+        micErrorText = null
+        liveTranscript = ""
+        speechSubmitted = false
+        elapsedSeconds = 0
+
+        try {
+            val sr = SpeechRecognizer.createSpeechRecognizer(context)
+            sr.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    isRecording = true
+                }
+
+                override fun onBeginningOfSpeech() {
+                    isRecording = true
+                }
+
+                override fun onRmsChanged(rmsdB: Float) {
+                    speechRms = ((rmsdB + 2f).coerceIn(0f, 12f) / 12f)
+                }
+
+                override fun onBufferReceived(buffer: ByteArray?) {}
+
+                override fun onEndOfSpeech() {
+                    speechRms = 0f
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        ?.trim()
+                    if (!partial.isNullOrBlank()) {
+                        liveTranscript = partial
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    val recognized = results
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        ?.trim()
+                        .orEmpty()
+                        .ifBlank { liveTranscript.trim() }
+
+                    if (recognized.isNotBlank()) {
+                        liveTranscript = recognized
+                    }
+                    isRecording = false
+                    destroySpeechRecognizerOnly()
+
+                    if (recognized.isNotBlank() && !speechSubmitted) {
+                        speechSubmitted = true
+                        currentOnSubmitText(recognized)
+                    } else if (!speechSubmitted) {
+                        micErrorText = if (isBn) {
+                            "কোনো কথা বোঝা যায়নি। আবার মাইকে চাপ দিয়ে বলুন বা নিচে টাইপ করুন।"
+                        } else {
+                            "No speech detected. Tap the mic to speak again or type below."
+                        }
+                    }
+                }
+
+                override fun onError(error: Int) {
+                    if (speechSubmitted) {
+                        isRecording = false
+                        destroySpeechRecognizerOnly()
+                        return
+                    }
+                    isRecording = false
+                    val capturedSoFar = liveTranscript.trim()
+                    destroySpeechRecognizerOnly()
+
+                    if (capturedSoFar.isNotBlank() &&
+                        (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                            error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+                    ) {
+                        speechSubmitted = true
+                        currentOnSubmitText(capturedSoFar)
+                        return
+                    }
+
+                    when (error) {
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                            hasMicPermission = false
+                            micErrorText = if (isBn) {
+                                "মাইক্রোফোন অনুমতি প্রয়োজন।"
+                            } else {
+                                "Microphone permission required."
+                            }
+                        }
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                            micErrorText = if (isBn) {
+                                "কিছু শোনা যায়নি। আবার মাইকে চাপ দিয়ে বলুন বা নিচে টাইপ করুন।"
+                            } else {
+                                "Didn't catch any speech. Tap the mic to try again or type below."
+                            }
+                        }
+                        else -> {
+                            Log.w(VOICE_TAG, "Live SpeechRecognizer error=$error; switching to audio fallback")
+                            useLegacyAudioFallback = true
+                            startLegacyRecorderInternal()
+                        }
+                    }
+                }
+
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, langOverride)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langOverride)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            }
+            speechRecognizer = sr
+            isRecording = true
+            sr.startListening(intent)
+        } catch (e: Exception) {
+            Log.e(VOICE_TAG, "Unable to launch SpeechRecognizer; falling back to MediaRecorder", e)
+            destroySpeechRecognizerOnly()
+            useLegacyAudioFallback = true
+            startLegacyRecorderInternal()
+        }
+    }
+
+    fun startRecordingInternal() {
+        if (!speechAvailable || useLegacyAudioFallback) {
+            startLegacyRecorderInternal()
+        } else {
+            startLiveSpeechListening()
+        }
+    }
+
+    fun stopLegacyAndProcessAudio() {
         val currentFile = audioFile
         val currentRecorder = recorder
         isRecording = false
         recorder = null
+        speechRms = 0f
         try {
             currentRecorder?.apply {
                 stop()
@@ -204,12 +399,45 @@ fun AiVoiceExpenseDialog(
         }
 
         if (bytes != null && bytes.isNotEmpty()) {
-            onSubmitAudio(bytes)
+            currentOnSubmitAudio(bytes)
         } else {
             micErrorText = if (isBn) {
                 "কোনো ভয়েস পাওয়া যায়নি। আবার মাইকে চাপ দিয়ে বলুন।"
             } else {
                 "No audio captured. Tap the mic and speak clearly."
+            }
+        }
+    }
+
+    fun stopAndProcessVoice() {
+        if (recorder != null || !speechAvailable || useLegacyAudioFallback) {
+            stopLegacyAndProcessAudio()
+            return
+        }
+
+        isRecording = false
+        speechRms = 0f
+        try {
+            speechRecognizer?.stopListening()
+        } catch (_: Exception) {
+        }
+
+        pendingStopJob?.cancel()
+        pendingStopJob = scope.launch {
+            delay(400L)
+            if (!speechSubmitted) {
+                val captured = liveTranscript.trim()
+                destroySpeechRecognizerOnly()
+                if (captured.isNotBlank()) {
+                    speechSubmitted = true
+                    currentOnSubmitText(captured)
+                } else {
+                    micErrorText = if (isBn) {
+                        "কোনো কথা বোঝা যায়নি। আবার মাইকে চাপ দিয়ে বলুন।"
+                    } else {
+                        "No speech captured. Tap the mic and speak clearly."
+                    }
+                }
             }
         }
     }
@@ -245,14 +473,14 @@ fun AiVoiceExpenseDialog(
             delay(1000L)
             elapsedSeconds += 1
             if (elapsedSeconds >= 45) {
-                stopAndProcessAudio()
+                stopAndProcessVoice()
             }
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            releaseRecorderOnly()
+            releaseAllAudio()
             try {
                 audioFile?.delete()
             } catch (_: Exception) {
@@ -263,17 +491,22 @@ fun AiVoiceExpenseDialog(
     val pulseTransition = rememberInfiniteTransition(label = "ai_mic_pulse")
     val pulseScale by pulseTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.18f,
+        targetValue = 1.14f,
         animationSpec = infiniteRepeatable(
-            animation = tween(750, easing = FastOutSlowInEasing),
+            animation = tween(650, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse_scale"
     )
+    val animatedRms by animateFloatAsState(
+        targetValue = speechRms,
+        animationSpec = tween(120),
+        label = "rms_scale"
+    )
 
     Dialog(
         onDismissRequest = {
-            releaseRecorderOnly()
+            releaseAllAudio()
             onClose()
         },
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -331,7 +564,7 @@ fun AiVoiceExpenseDialog(
                             )
                             Text(
                                 text = if (isBn) "যেকোনো খরচের কথা বললেই অটো যোগ হবে"
-                                else "Speak naturally — auto-extracts & adds expense",
+                                else "Speak naturally — live text & instant add",
                                 fontSize = 11.5.sp,
                                 color = Color(0xFF94A3B8)
                             )
@@ -340,7 +573,7 @@ fun AiVoiceExpenseDialog(
 
                     IconButton(
                         onClick = {
-                            releaseRecorderOnly()
+                            releaseAllAudio()
                             onClose()
                         },
                         modifier = Modifier.testTag("ai_voice_close_btn")
@@ -353,13 +586,13 @@ fun AiVoiceExpenseDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 when (uiState) {
                     is AiVoiceUiState.Processing -> {
                         Box(
                             modifier = Modifier
-                                .size(92.dp)
+                                .size(86.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF062522))
                                 .border(2.dp, MintPrimary.copy(alpha = 0.5f), CircleShape),
@@ -368,18 +601,34 @@ fun AiVoiceExpenseDialog(
                             CircularProgressIndicator(
                                 color = MintPrimary,
                                 strokeWidth = 3.dp,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(42.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (isBn) "AI আপনার কথা বিশ্লেষণ করে যোগ করছে..."
-                            else "Analyzing & adding your expense...",
+                            text = if (isBn) "AI দ্রুত খরচ যোগ করছে..."
+                            else "Adding expense with AI...",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MintPrimary,
                             textAlign = TextAlign.Center
                         )
+                        val processingTranscript = uiState.transcript?.takeIf { it.isNotBlank() }
+                            ?: liveTranscript.takeIf { it.isNotBlank() }
+                        if (processingTranscript != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "\"$processingTranscript\"",
+                                fontSize = 13.sp,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF10192A))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
                     }
 
                     is AiVoiceUiState.Success -> {
@@ -580,11 +829,55 @@ fun AiVoiceExpenseDialog(
                     }
 
                     is AiVoiceUiState.Idle -> {
-                        // Animated Mic Button
+                        // Speech Language Switcher (Bengali / English)
+                        if (speechAvailable && !useLegacyAudioFallback) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf("bn-BD" to "বাংলা", "en-IN" to "English").forEach { (tag, label) ->
+                                    val selected = speechLangTag == tag
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(if (selected) MintPrimary.copy(alpha = 0.2f) else Color(0xFF10192A))
+                                            .border(
+                                                1.dp,
+                                                if (selected) MintPrimary else Color(0xFF1E293B),
+                                                RoundedCornerShape(20.dp)
+                                            )
+                                            .clickable {
+                                                if (speechLangTag != tag) {
+                                                    speechLangTag = tag
+                                                    if (isRecording && hasMicPermission) {
+                                                        startLiveSpeechListening(langOverride = tag)
+                                                    }
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selected) MintPrimary else Color(0xFF94A3B8)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+
+                        // Animated Mic Button (reacts live to voice volume)
+                        val combinedScale = if (isRecording) {
+                            pulseScale + animatedRms * 0.14f
+                        } else {
+                            1f
+                        }
                         Box(
                             modifier = Modifier
-                                .size(110.dp)
-                                .scale(if (isRecording) pulseScale else 1f)
+                                .size(104.dp)
+                                .scale(combinedScale)
                                 .clip(CircleShape)
                                 .background(
                                     if (isRecording) RoseExpense.copy(alpha = 0.18f)
@@ -594,12 +887,12 @@ fun AiVoiceExpenseDialog(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(78.dp)
+                                    .size(76.dp)
                                     .clip(CircleShape)
                                     .background(if (isRecording) RoseExpense else MintPrimary)
                                     .clickable {
                                         if (isRecording) {
-                                            stopAndProcessAudio()
+                                            stopAndProcessVoice()
                                         } else if (hasMicPermission) {
                                             startRecordingInternal()
                                         } else {
@@ -618,15 +911,15 @@ fun AiVoiceExpenseDialog(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
                             text = if (isRecording) {
                                 val min = elapsedSeconds / 60
                                 val sec = elapsedSeconds % 60
                                 val timer = "%02d:%02d".format(min, sec)
-                                if (isBn) "শুনছি ($timer) — বলা শেষে স্টপ চাপুন"
-                                else "Listening ($timer) — Tap Stop when done"
+                                if (isBn) "শুনছি ($timer) — বলতে থাকুন"
+                                else "Listening ($timer) — Speak now"
                             } else {
                                 if (isBn) "মাইকে চাপ দিয়ে বলুন: \"দুপুরের খাবার ১৫০ টাকা\""
                                 else "Tap mic & say: \"Lunch 150 via UPI\""
@@ -636,6 +929,55 @@ fun AiVoiceExpenseDialog(
                             color = if (isRecording) Color.White else Color(0xFFCBD5E1),
                             textAlign = TextAlign.Center
                         )
+
+                        // Live Spoken Text Display Box
+                        if ((speechAvailable && !useLegacyAudioFallback) && (isRecording || liveTranscript.isNotBlank())) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF070D18))
+                                    .border(
+                                        1.dp,
+                                        if (isRecording) MintPrimary.copy(alpha = 0.55f) else Color(0xFF1E293B),
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("ai_voice_live_transcript")
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isRecording) RoseExpense else MintPrimary)
+                                        )
+                                        Text(
+                                            text = if (isBn) "লাইভ কথা" else "LIVE SPEECH",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isRecording) MintPrimary else Color(0xFF94A3B8),
+                                            letterSpacing = 0.6.sp
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = liveTranscript.ifBlank {
+                                            if (isBn) "বলুন... আপনার কথা এখানে লাইভ দেখা যাবে"
+                                            else "Start speaking... your words appear here live"
+                                        },
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (liveTranscript.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (liveTranscript.isNotBlank()) Color.White else Color(0xFF64748B)
+                                    )
+                                }
+                            }
+                        }
 
                         if (micErrorText != null) {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -650,7 +992,7 @@ fun AiVoiceExpenseDialog(
                         if (isRecording) {
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(
-                                onClick = { stopAndProcessAudio() },
+                                onClick = { stopAndProcessVoice() },
                                 colors = ButtonDefaults.buttonColors(containerColor = MintPrimary, contentColor = Color(0xFF062322)),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
@@ -667,7 +1009,7 @@ fun AiVoiceExpenseDialog(
                     }
                 }
 
-                // Always offer quick text-to-AI fallback so emulators/typing users can also use AI seamlessly
+                // Quick text-to-AI fallback so emulators/typing users can also use AI seamlessly
                 if (uiState !is AiVoiceUiState.Processing) {
                     Spacer(modifier = Modifier.height(16.dp))
                     HorizontalDivider(color = Color(0xFF1E293B))
@@ -718,10 +1060,10 @@ fun AiVoiceExpenseDialog(
                                     if (typedInput.isNotBlank()) MintPrimary else Color(0xFF162032)
                                 )
                                 .clickable(enabled = typedInput.isNotBlank()) {
-                                    releaseRecorderOnly()
+                                    releaseAllAudio()
                                     val text = typedInput.trim()
                                     typedInput = ""
-                                    onSubmitText(text)
+                                    currentOnSubmitText(text)
                                 }
                                 .testTag("ai_voice_text_send_btn"),
                             contentAlignment = Alignment.Center

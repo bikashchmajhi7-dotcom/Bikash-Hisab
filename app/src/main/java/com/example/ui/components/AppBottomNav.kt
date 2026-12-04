@@ -1,8 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,23 +19,38 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,18 +58,28 @@ import com.example.ui.theme.DarkBackground
 import com.example.ui.theme.DarkCardBorder
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.Slate400
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppBottomNav(
     currentTab: String,
     onTabSelected: (String) -> Unit,
     onOpenAddExpense: () -> Unit,
+    onOpenAiVoice: () -> Unit = {},
     isDarkMode: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val navBg = if (isDarkMode) DarkBackground else MaterialTheme.colorScheme.surface
     val navBorder = if (isDarkMode) DarkCardBorder else Color(0xFFE2E8F0)
     val inactiveTint = if (isDarkMode) Slate400 else Color(0xFF64748B)
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val currentOnAdd by rememberUpdatedState(onOpenAddExpense)
+    val currentOnAiVoice by rememberUpdatedState(onOpenAiVoice)
+
+    var isHoldingCenter by remember { mutableStateOf(false) }
+    var holdProgress by remember { mutableFloatStateOf(0f) }
 
     Box(
         modifier = modifier
@@ -81,85 +109,146 @@ fun AppBottomNav(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                // 1. Dashboard
-                BottomNavItem(
-                    label = "Dashboard",
-                    icon = Icons.Default.Dashboard,
-                    isSelected = currentTab == "dashboard",
-                    inactiveTint = inactiveTint,
-                    onClick = { onTabSelected("dashboard") },
-                    testTag = "nav_dashboard",
-                    modifier = Modifier.weight(1f)
-                )
+                    // 1. Dashboard
+                    BottomNavItem(
+                        label = "Dashboard",
+                        icon = Icons.Default.Dashboard,
+                        isSelected = currentTab == "dashboard",
+                        inactiveTint = inactiveTint,
+                        onClick = { onTabSelected("dashboard") },
+                        testTag = "nav_dashboard",
+                        modifier = Modifier.weight(1f)
+                    )
 
-                // 2. Transactions
-                BottomNavItem(
-                    label = "Transactions",
-                    icon = Icons.Default.Receipt,
-                    isSelected = currentTab == "transactions",
-                    inactiveTint = inactiveTint,
-                    onClick = { onTabSelected("transactions") },
-                    testTag = "nav_transactions",
-                    modifier = Modifier.weight(1f)
-                )
+                    // 2. Transactions
+                    BottomNavItem(
+                        label = "Transactions",
+                        icon = Icons.Default.Receipt,
+                        isSelected = currentTab == "transactions",
+                        inactiveTint = inactiveTint,
+                        onClick = { onTabSelected("transactions") },
+                        testTag = "nav_transactions",
+                        modifier = Modifier.weight(1f)
+                    )
 
-                // Center FAB space
-                Spacer(modifier = Modifier.weight(1.1f))
+                    // Center FAB space
+                    Spacer(modifier = Modifier.weight(1.1f))
 
-                // 3. Reports
-                BottomNavItem(
-                    label = "Reports",
-                    icon = Icons.Default.Assessment,
-                    isSelected = currentTab == "reports" || currentTab == "analytics",
-                    inactiveTint = inactiveTint,
-                    onClick = { onTabSelected("reports") },
-                    testTag = "nav_reports",
-                    modifier = Modifier.weight(1f)
-                )
+                    // 3. Reports
+                    BottomNavItem(
+                        label = "Reports",
+                        icon = Icons.Default.Assessment,
+                        isSelected = currentTab == "reports" || currentTab == "analytics",
+                        inactiveTint = inactiveTint,
+                        onClick = { onTabSelected("reports") },
+                        testTag = "nav_reports",
+                        modifier = Modifier.weight(1f)
+                    )
 
-                // 4. Settings
-                BottomNavItem(
-                    label = "Settings",
-                    icon = Icons.Default.Settings,
-                    isSelected = currentTab == "settings",
-                    inactiveTint = inactiveTint,
-                    onClick = { onTabSelected("settings") },
-                    testTag = "nav_settings",
-                    modifier = Modifier.weight(1f)
-                )
+                    // 4. Settings
+                    BottomNavItem(
+                        label = "Settings",
+                        icon = Icons.Default.Settings,
+                        isSelected = currentTab == "settings",
+                        inactiveTint = inactiveTint,
+                        onClick = { onTabSelected("settings") },
+                        testTag = "nav_settings",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
-    }
 
-        // Center Floating Add Button with "+Add" label below
+        // Center AI / +Add Button: Tap to add expense, hold 1 second to open AI Voice
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = (-11).dp)
+                .offset(y = (-13).dp)
         ) {
-            FloatingActionButton(
-                onClick = onOpenAddExpense,
-                shape = CircleShape,
-                containerColor = MintPrimary,
-                contentColor = Color(0xFF062322),
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 5.dp),
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(48.dp)
+                    .scale(if (isHoldingCenter) 1.12f else 1f)
+                    .semantics {
+                        onClick(label = "Add Expense") {
+                            currentOnAdd()
+                            true
+                        }
+                        onLongClick(label = "AI Voice Expense") {
+                            currentOnAiVoice()
+                            true
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            isHoldingCenter = true
+                            holdProgress = 0f
+                            var longTriggered = false
+                            val holdJob = scope.launch {
+                                val steps = 20
+                                val stepDelay = 1000L / steps
+                                for (i in 1..steps) {
+                                    delay(stepDelay)
+                                    holdProgress = i.toFloat() / steps
+                                }
+                                longTriggered = true
+                                isHoldingCenter = false
+                                holdProgress = 0f
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                currentOnAiVoice()
+                            }
+                            val up = waitForUpOrCancellation()
+                            holdJob.cancel()
+                            isHoldingCenter = false
+                            holdProgress = 0f
+                            if (!longTriggered && up != null) {
+                                up.consume()
+                                currentOnAdd()
+                            }
+                        }
+                    }
                     .testTag("fab_add_expense")
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Expense",
-                    modifier = Modifier.size(20.dp)
-                )
+                if (holdProgress > 0f) {
+                    Canvas(modifier = Modifier.size(48.dp)) {
+                        drawArc(
+                            color = Color(0xFF06B6D4),
+                            startAngle = -90f,
+                            sweepAngle = 360f * holdProgress,
+                            useCenter = false,
+                            style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(MintPrimary, Color(0xFF06B6D4))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "AI",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFF062322),
+                        letterSpacing = 0.5.sp
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(1.dp))
             Text(
-                text = "+Add",
+                text = if (isHoldingCenter) "AI..." else "+Add",
                 fontSize = 8.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = MintPrimary
+                color = if (isHoldingCenter) Color(0xFF06B6D4) else MintPrimary
             )
         }
     }

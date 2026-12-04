@@ -368,7 +368,7 @@ fun ReportsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Print / PDF Report",
+                                text = "Print / PDF",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF062322)

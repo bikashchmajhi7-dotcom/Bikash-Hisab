@@ -156,5 +156,11 @@ class ExampleRobolectricTest {
         assertTrue(repository.allBudgets.first().isEmpty())
         assertTrue(repository.allNotifications.first().isEmpty())
     }
+
+    @Test
+    fun `AppStrings language_setting omits parenthesis suffix`() {
+        assertEquals("App Language", com.example.util.AppStrings.t("language_setting", "en"))
+        assertEquals("অ্যাপের ভাষা পরিবর্তন", com.example.util.AppStrings.t("language_setting", "bn"))
+    }
 }
 

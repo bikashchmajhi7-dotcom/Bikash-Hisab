@@ -64,7 +64,7 @@ object AppStrings {
         "record_now" -> "Record Now"
         "record_again" -> "Log Again"
         "currency_setting" -> "Base Currency Standard"
-        "language_setting" -> "App Language (ভাষা পরিবর্তন)"
+        "language_setting" -> "App Language"
         "theme_setting" -> "Theme Appearance"
         "reset_demo" -> "Reload Sample Data"
         "wipe_data" -> "Clear All Records"

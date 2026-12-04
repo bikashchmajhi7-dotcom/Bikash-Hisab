@@ -23,8 +23,9 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 private const val TAG = "AiExpenseParser"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val FAST_PRIMARY_TIMEOUT_MS = 10_000L
+private const val RECEIPT_PRIMARY_TIMEOUT_MS = 20_000L
+private const val FALLBACK_TIMEOUT_MS = 20_000L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -90,10 +91,10 @@ class AiExpenseParser {
         )
     )
 
-    private fun buildConfig(level: ThinkingLevel) = generationConfig {
+    private fun buildConfig(level: ThinkingLevel, maxTokens: Int) = generationConfig {
         responseMimeType = "application/json"
         responseSchema = expenseResponseSchema
-        maxOutputTokens = 4096
+        maxOutputTokens = maxTokens
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
         }
@@ -103,34 +104,32 @@ class AiExpenseParser {
         content {
             text(
                 """
-                You are an accurate multilingual expense assistant for an Indian/South Asian expense tracker app (Bikash Hisab).
-                Understand Bengali, English, Hindi, and mixed Banglish/Hinglish effortlessly.
-                Extract all expenses mentioned by the user (or visible on a receipt) into the requested JSON schema.
+                You are a fast multilingual expense parser for Bikash Hisab (Bengali, English, Hindi, Banglish, Hinglish).
+                Extract all expenses from user input or receipt into the JSON schema.
                 Rules:
-                - Always transcribe what the user said in "transcript" in the original language or clear readable text.
-                - Map each expense to the closest valid "categoryId" from the list provided in the prompt. If unsure, use "cat_other".
+                - Put the spoken/input text cleanly in "transcript".
+                - Map each expense to the closest valid "categoryId" from the list; otherwise "cat_other".
                 - Map bKash, Nagad, Rocket, GPay, PhonePe, Paytm, or UPI to "UPI (GPay/PhonePe...)".
-                - Default paymentMethod to "Cash" if not mentioned.
-                - Default dateOffsetDays to 0 (today) unless the user says yesterday (-1) or similar relative day.
-                - If multiple items with separate amounts are mentioned (e.g. "rice 200 and tea 30"), emit multiple items in the "items" array.
-                - Never invent an amount if none was spoken or written; set amount to 0.0 when no amount is present.
+                - Default paymentMethod to "Cash" if unmentioned, and dateOffsetDays to 0 unless yesterday (-1) etc.
+                - Split multiple items with separate amounts into separate entries in "items".
+                - Never invent an amount; set amount to 0.0 if none was stated.
                 """.trimIndent()
             )
         }
     }
 
-    private val primaryModel: GenerativeModel by lazy {
+    private val fastModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-4-hydrogen",
-            generationConfig = buildConfig(ThinkingLevel.LOW),
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = buildConfig(ThinkingLevel.MINIMAL, maxTokens = 1024),
             systemInstruction = systemPromptContent
         )
     }
 
-    private val fallbackModel: GenerativeModel by lazy {
+    private val accurateModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.5-flash-lite",
-            generationConfig = buildConfig(ThinkingLevel.MINIMAL),
+            modelName = "gemini-4-hydrogen",
+            generationConfig = buildConfig(ThinkingLevel.LOW, maxTokens = 2048),
             systemInstruction = systemPromptContent
         )
     }
@@ -151,13 +150,18 @@ class AiExpenseParser {
     }
 
     private suspend fun <T> runWithFallback(
+        preferFast: Boolean,
         block: suspend (GenerativeModel) -> T
     ): T {
+        val primary = if (preferFast) fastModel else accurateModel
+        val secondary = if (preferFast) accurateModel else fastModel
+        val primaryTimeout = if (preferFast) FAST_PRIMARY_TIMEOUT_MS else RECEIPT_PRIMARY_TIMEOUT_MS
+
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+            return withTimeout(primaryTimeout) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            Log.w(TAG, "Primary model timed out after ${primaryTimeout}ms; falling back", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -166,7 +170,7 @@ class AiExpenseParser {
             }
             Log.w(TAG, "Primary model hit transient error; falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(secondary) }
     }
 
     suspend fun parseFromAudio(
@@ -177,9 +181,9 @@ class AiExpenseParser {
         val catContext = buildCategoryCatalogPrompt(categories, currencyCode)
         val prompt = content {
             inlineData(audioBytes, "audio/mp4")
-            text("Listen to this voice recording and extract the expense(s).\n$catContext")
+            text("Listen and extract expenses.\n$catContext")
         }
-        return executeStructuredParse(prompt, categories)
+        return executeStructuredParse(prompt, categories, preferFast = true)
     }
 
     suspend fun parseFromText(
@@ -189,9 +193,9 @@ class AiExpenseParser {
     ): AiExpenseParseResult {
         val catContext = buildCategoryCatalogPrompt(categories, currencyCode)
         val prompt = content {
-            text("Extract the expense(s) from this user input: \"$userText\"\n$catContext")
+            text("Input: \"$userText\"\n$catContext")
         }
-        return executeStructuredParse(prompt, categories)
+        return executeStructuredParse(prompt, categories, preferFast = true)
     }
 
     suspend fun parseFromReceiptBitmap(
@@ -202,21 +206,18 @@ class AiExpenseParser {
         val catContext = buildCategoryCatalogPrompt(categories, currencyCode)
         val prompt = content {
             image(bitmap)
-            text("Read this receipt/bill image and extract the total expense.\n$catContext")
+            text("Read receipt/bill and extract total expense.\n$catContext")
         }
-        return executeStructuredParse(prompt, categories)
+        return executeStructuredParse(prompt, categories, preferFast = false)
     }
 
     private suspend fun executeStructuredParse(
         prompt: Content,
-        categories: List<CategoryEntity>
+        categories: List<CategoryEntity>,
+        preferFast: Boolean
     ): AiExpenseParseResult {
-        val rawJson = runWithFallback { model ->
-            val buffer = StringBuilder()
-            model.generateContentStream(prompt).collect { chunk ->
-                buffer.append(chunk.text.orEmpty())
-            }
-            buffer.toString()
+        val rawJson = runWithFallback(preferFast = preferFast) { model ->
+            model.generateContent(prompt).text.orEmpty()
         }
 
         if (rawJson.isBlank()) {
@@ -269,8 +270,9 @@ class AiExpenseParser {
         currencyCode: String
     ): String {
         val catLines = categories.filter { !it.isArchived }.joinToString("\n") { cat ->
-            "- id=\"${cat.id}\", name=\"${cat.name}\", bn=\"${cat.nameBn}\", subs=[${cat.subcategoriesJson}]"
+            val subsPart = if (cat.subcategoriesJson.isNotBlank()) ", subs=[${cat.subcategoriesJson}]" else ""
+            "- id=\"${cat.id}\", name=\"${cat.name}\", bn=\"${cat.nameBn}\"$subsPart"
         }
-        return "Default currency: $currencyCode.\nAvailable categories:\n$catLines"
+        return "Currency: $currencyCode.\nCategories:\n$catLines"
     }
 }

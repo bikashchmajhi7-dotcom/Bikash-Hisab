@@ -124,7 +124,7 @@ fun MainAppContent(
                     title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
                     isDarkMode = isDark,
                     unreadNotificationCount = unreadNotificationCount,
-                    onAiVoiceClick = { viewModel.openAiVoiceDialog() },
+                    onAiVoiceClick = null,
                     onNotificationClick = { viewModel.showNotificationsDialog.value = true }
                 )
             }
@@ -136,6 +136,9 @@ fun MainAppContent(
                 onOpenAddExpense = {
                     viewModel.editingExpense.value = null
                     viewModel.showExpenseDialog.value = true
+                },
+                onOpenAiVoice = {
+                    viewModel.openAiVoiceDialog()
                 },
                 isDarkMode = isDark
             )
