@@ -349,7 +349,10 @@ fun MainAppContent(
                             viewModel.setDailyReminder(enabled, hour, minute)
                         },
                         onSendTestNotification = { viewModel.sendTestNotification() },
-                        onOpenNotificationsCenter = { viewModel.showNotificationsDialog.value = true }
+                        onOpenNotificationsCenter = { viewModel.showNotificationsDialog.value = true },
+                        voiceFeedbackEnabled = settings.voiceFeedbackEnabled,
+                        onVoiceFeedbackEnabledChange = { viewModel.setVoiceFeedbackEnabled(it) },
+                        onTestVoiceFeedback = { viewModel.testVoiceFeedback() }
                     )
                 }
             }
@@ -415,6 +418,9 @@ fun MainAppContent(
         },
         onResetState = {
             viewModel.resetAiVoiceState()
+        },
+        onReplayVoice = { spoken ->
+            viewModel.speakBengaliConfirmation(spoken)
         }
     )
 

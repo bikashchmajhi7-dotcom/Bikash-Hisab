@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Alarm
@@ -123,6 +124,9 @@ fun SettingsScreen(
     onDailyReminderChange: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onSendTestNotification: () -> Unit = {},
     onOpenNotificationsCenter: () -> Unit = {},
+    voiceFeedbackEnabled: Boolean = true,
+    onVoiceFeedbackEnabledChange: (Boolean) -> Unit = {},
+    onTestVoiceFeedback: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showWipeConfirm by remember { mutableStateOf(false) }
@@ -220,6 +224,100 @@ fun SettingsScreen(
                 onSendTestNotification = onSendTestNotification,
                 onOpenNotificationsCenter = onOpenNotificationsCenter
             )
+        }
+
+        // 0.7 Bengali Voice Confirmation Card (ChatGPT-style)
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, RoundedCornerShape(20.dp))
+                    .testTag("settings_voice_feedback_card"),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cardBg)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Voice Feedback",
+                                    tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = if (currentLanguage == "bn") "বাংলা ভয়েস কনফার্মেশন" else "Bengali Voice Reply",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary
+                                )
+                                Text(
+                                    text = if (currentLanguage == "bn") "খরচ অ্যাড করলে বাংলায় বলে দিবে: \"বস, অ্যাড করে দিয়েছি\""
+                                    else "Speaks in Bengali when anything is added",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = textSecondary
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = voiceFeedbackEnabled,
+                            onCheckedChange = onVoiceFeedbackEnabledChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color(0xFF062322),
+                                checkedTrackColor = MintPrimary
+                            ),
+                            modifier = Modifier.testTag("settings_voice_feedback_switch")
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onTestVoiceFeedback,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MintPrimary.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .testTag("settings_test_voice_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = MintPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (currentLanguage == "bn") "ভয়েস টেস্ট করুন" else "Test Bengali Voice",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MintPrimary
+                        )
+                    }
+                }
+            }
         }
 
         // 1. Featured Quick Navigation Tiles: Analytics & Budgets

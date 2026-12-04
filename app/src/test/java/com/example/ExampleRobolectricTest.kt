@@ -162,5 +162,30 @@ class ExampleRobolectricTest {
         assertEquals("App Language", com.example.util.AppStrings.t("language_setting", "en"))
         assertEquals("অ্যাপের ভাষা পরিবর্তন", com.example.util.AppStrings.t("language_setting", "bn"))
     }
+
+    @Test
+    fun `BengaliVoiceAnnouncer builds natural Bengali Boss confirmation phrases`() {
+        val single = com.example.util.BengaliVoiceAnnouncer.buildExpenseAddedMessage(
+            description = "দুপুরের খাবার",
+            categoryNameBn = "খাবার",
+            amount = 150.0,
+            currencyCode = "INR"
+        )
+        assertEquals("বস, দুপুরের খাবার, ১৫০ টাকা অ্যাড করে দিয়েছি।", single)
+
+        val multi = com.example.util.BengaliVoiceAnnouncer.buildMultipleExpensesAddedMessage(
+            items = listOf("চা" to 30.0, "নাশতা" to 120.0),
+            currencyCode = "BDT"
+        )
+        assertEquals("বস, চা ৩০ টাকা, নাশতা ১২০ টাকা, মোট ১৫০ টাকা অ্যাড করে দিয়েছি।", multi)
+
+        val budget = com.example.util.BengaliVoiceAnnouncer.buildBudgetAddedMessage(
+            budgetType = "monthly",
+            categoryNameBn = null,
+            amount = 5000.0,
+            currencyCode = "INR"
+        )
+        assertEquals("বস, মাসিক বাজেট ৫০০০ টাকা অ্যাড করে দিয়েছি।", budget)
+    }
 }
 

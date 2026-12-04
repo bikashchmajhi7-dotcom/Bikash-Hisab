@@ -19,6 +19,7 @@ import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.ParsedExpenseItem
 import com.example.data.repository.ExpenseRepository
 import com.example.util.AppFormatters
+import com.example.util.BengaliVoiceAnnouncer
 import com.example.util.NotificationHelper
 import com.example.util.ReceiptImageHelper
 import com.google.firebase.auth.FirebaseUser
@@ -57,7 +58,8 @@ sealed interface AiVoiceUiState {
     data class Processing(val transcript: String? = null) : AiVoiceUiState
     data class Success(
         val transcript: String,
-        val addedExpenses: List<ExpenseEntity>
+        val addedExpenses: List<ExpenseEntity>,
+        val spokenConfirmation: String? = null
     ) : AiVoiceUiState
     data class Error(
         val message: String,
@@ -73,6 +75,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     private val authManager = GoogleAuthManager()
     private val cloudSyncRepository = FirestoreCloudSyncRepository(application)
     private val aiExpenseParser = AiExpenseParser()
+    private val voiceAnnouncer = BengaliVoiceAnnouncer(application)
     private val syncMutex = Mutex()
     private var autoBackupJob: Job? = null
 
@@ -151,6 +154,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         NotificationHelper.ensureNotificationChannels(appContext)
+        voiceAnnouncer.warmUp()
         viewModelScope.launch {
             repository.ensureDefaultCategories()
         }
@@ -231,6 +235,17 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 }
             } else {
                 repository.insertExpense(expense)
+                if (settings.value.voiceFeedbackEnabled) {
+                    val catBn = allCategories.value.find { it.id == categoryId }?.nameBn
+                    voiceAnnouncer.speak(
+                        BengaliVoiceAnnouncer.buildExpenseAddedMessage(
+                            description = expense.description,
+                            categoryNameBn = catBn,
+                            amount = expense.amount,
+                            currencyCode = expense.currency
+                        )
+                    )
+                }
             }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
@@ -246,6 +261,17 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 description = "${expense.description} (Copy)"
             )
             repository.insertExpense(duplicated)
+            if (settings.value.voiceFeedbackEnabled) {
+                val catBn = allCategories.value.find { it.id == expense.categoryId }?.nameBn
+                voiceAnnouncer.speak(
+                    BengaliVoiceAnnouncer.buildExpenseAddedMessage(
+                        description = expense.description,
+                        categoryNameBn = catBn,
+                        amount = duplicated.amount,
+                        currencyCode = duplicated.currency
+                    )
+                )
+            }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
         }
@@ -264,8 +290,13 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     // AI Voice & Receipt Parsing
     fun openAiVoiceDialog() {
+        voiceAnnouncer.warmUp()
         _aiVoiceUiState.value = AiVoiceUiState.Idle
         showAiVoiceDialog.value = true
+    }
+
+    fun speakBengaliConfirmation(message: String) {
+        voiceAnnouncer.speak(message)
     }
 
     fun resetAiVoiceState() {
@@ -416,11 +447,20 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             )
         }
 
+        val spokenConfirmation = BengaliVoiceAnnouncer.buildMultipleExpensesAddedMessage(
+            items = savedList.map { it.description to it.amount },
+            currencyCode = settings.value.currencyCode
+        )
+        if (settings.value.voiceFeedbackEnabled) {
+            voiceAnnouncer.speak(spokenConfirmation)
+        }
+
         checkBudgetThresholdsAndNotify()
         scheduleAutoBackup()
         _aiVoiceUiState.value = AiVoiceUiState.Success(
             transcript = transcript,
-            addedExpenses = savedList
+            addedExpenses = savedList,
+            spokenConfirmation = spokenConfirmation
         )
     }
 
@@ -448,6 +488,11 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.updateCategory(cat)
             } else {
                 repository.insertCategory(cat)
+                if (settings.value.voiceFeedbackEnabled) {
+                    voiceAnnouncer.speak(
+                        BengaliVoiceAnnouncer.buildCategoryAddedMessage(cat.nameBn)
+                    )
+                }
             }
         }
     }
@@ -488,6 +533,17 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.updateBudget(b)
             } else {
                 repository.insertBudget(b)
+                if (settings.value.voiceFeedbackEnabled) {
+                    val catBn = categoryId?.let { cid -> allCategories.value.find { it.id == cid }?.nameBn }
+                    voiceAnnouncer.speak(
+                        BengaliVoiceAnnouncer.buildBudgetAddedMessage(
+                            budgetType = budgetType,
+                            categoryNameBn = catBn,
+                            amount = amount,
+                            currencyCode = settings.value.currencyCode
+                        )
+                    )
+                }
             }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
@@ -527,6 +583,15 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.updateRecurring(r)
             } else {
                 repository.insertRecurring(r)
+                if (settings.value.voiceFeedbackEnabled) {
+                    voiceAnnouncer.speak(
+                        BengaliVoiceAnnouncer.buildRecurringAddedMessage(
+                            title = title,
+                            amount = amount,
+                            currencyCode = settings.value.currencyCode
+                        )
+                    )
+                }
             }
         }
     }
@@ -539,6 +604,17 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 currentTimeStr = AppFormatters.getCurrentTime(),
                 currencyCode = settings.value.currencyCode
             )
+            if (settings.value.voiceFeedbackEnabled) {
+                val catBn = allCategories.value.find { it.id == item.categoryId }?.nameBn
+                voiceAnnouncer.speak(
+                    BengaliVoiceAnnouncer.buildExpenseAddedMessage(
+                        description = item.title,
+                        categoryNameBn = catBn,
+                        amount = item.amount,
+                        currencyCode = settings.value.currencyCode
+                    )
+                )
+            }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
         }
@@ -677,6 +753,19 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         } else {
             NotificationHelper.cancelDailyReminder(appContext)
         }
+    }
+
+    fun setVoiceFeedbackEnabled(enabled: Boolean) {
+        userPreferences.updateVoiceFeedbackEnabled(enabled)
+        if (!enabled) {
+            voiceAnnouncer.stop()
+        } else {
+            voiceAnnouncer.warmUp()
+        }
+    }
+
+    fun testVoiceFeedback() {
+        voiceAnnouncer.speak("বস, চা ৩০ টাকা অ্যাড করে দিয়েছি।")
     }
 
     // Settings actions
@@ -902,5 +991,10 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearAuthMessages() {
         _authUiState.value = _authUiState.value.copy(statusMessage = null, isError = false)
+    }
+
+    override fun onCleared() {
+        voiceAnnouncer.shutdown()
+        super.onCleared()
     }
 }

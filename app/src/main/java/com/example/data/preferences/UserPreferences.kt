@@ -16,7 +16,8 @@ data class AppSettings(
     val budgetAlertsEnabled: Boolean = true,
     val dailyReminderEnabled: Boolean = false,
     val reminderHour: Int = 21,
-    val reminderMinute: Int = 0
+    val reminderMinute: Int = 0,
+    val voiceFeedbackEnabled: Boolean = true
 )
 
 class UserPreferences(context: Context) {
@@ -36,7 +37,8 @@ class UserPreferences(context: Context) {
             budgetAlertsEnabled = prefs.getBoolean("budget_alerts_enabled", true),
             dailyReminderEnabled = prefs.getBoolean("daily_reminder_enabled", false),
             reminderHour = prefs.getInt("reminder_hour", 21),
-            reminderMinute = prefs.getInt("reminder_minute", 0)
+            reminderMinute = prefs.getInt("reminder_minute", 0),
+            voiceFeedbackEnabled = prefs.getBoolean("voice_feedback_enabled", true)
         )
     }
 
@@ -82,5 +84,10 @@ class UserPreferences(context: Context) {
             reminderHour = hour,
             reminderMinute = minute
         )
+    }
+
+    fun updateVoiceFeedbackEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("voice_feedback_enabled", enabled).apply()
+        _settings.value = _settings.value.copy(voiceFeedbackEnabled = enabled)
     }
 }

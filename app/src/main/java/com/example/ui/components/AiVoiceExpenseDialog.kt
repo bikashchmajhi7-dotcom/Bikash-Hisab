@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -110,7 +111,8 @@ fun AiVoiceExpenseDialog(
     onSubmitText: (String) -> Unit,
     onUndoExpense: (Long) -> Unit,
     onEditExpense: (ExpenseEntity) -> Unit,
-    onResetState: () -> Unit
+    onResetState: () -> Unit,
+    onReplayVoice: (String) -> Unit = {}
 ) {
     if (!isOpen) return
 
@@ -657,7 +659,35 @@ fun AiVoiceExpenseDialog(
                             color = Color.White
                         )
 
-                        if (uiState.transcript.isNotBlank()) {
+                        if (!uiState.spokenConfirmation.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF062522))
+                                    .border(1.dp, MintPrimary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .clickable { onReplayVoice(uiState.spokenConfirmation) }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    .testTag("ai_voice_spoken_reply_card"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Replay voice",
+                                    tint = MintPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = uiState.spokenConfirmation,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFFA7F3D0),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else if (uiState.transcript.isNotBlank()) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "\"${uiState.transcript}\"",

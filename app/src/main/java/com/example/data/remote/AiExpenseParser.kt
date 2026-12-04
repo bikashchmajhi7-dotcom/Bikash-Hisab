@@ -108,6 +108,7 @@ class AiExpenseParser {
                 Extract all expenses from user input or receipt into the JSON schema.
                 Rules:
                 - Put the spoken/input text cleanly in "transcript".
+                - Keep "description" short and in Bengali if the user spoke Bengali (otherwise concise readable title).
                 - Map each expense to the closest valid "categoryId" from the list; otherwise "cat_other".
                 - Map bKash, Nagad, Rocket, GPay, PhonePe, Paytm, or UPI to "UPI (GPay/PhonePe...)".
                 - Default paymentMethod to "Cash" if unmentioned, and dateOffsetDays to 0 unless yesterday (-1) etc.
