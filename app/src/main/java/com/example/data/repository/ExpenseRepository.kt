@@ -55,9 +55,15 @@ class ExpenseRepository(private val database: AppDatabase) {
 
     suspend fun deleteRecurringById(id: Long) = recurringDao.deleteRecurringById(id)
 
-    suspend fun recordRecurringNow(item: RecurringEntity, todayStr: String, currentTimeStr: String) {
+    suspend fun recordRecurringNow(
+        item: RecurringEntity,
+        todayStr: String,
+        currentTimeStr: String,
+        currencyCode: String = "INR"
+    ) {
         val newExpense = ExpenseEntity(
             amount = item.amount,
+            currency = currencyCode,
             categoryId = item.categoryId,
             description = item.title,
             expenseDate = todayStr,
@@ -141,8 +147,9 @@ class ExpenseRepository(private val database: AppDatabase) {
 
         // Seed 28 realistic records totaling ₹37,384 for this month and ₹1,42,384 all-time
         // Exactly matching the user's reference screenshots!
-        val d29 = "$year-$month-29"
-        val d28 = "$year-$month-28"
+        val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val d29 = "$year-$month-${String.format(Locale.US, "%02d", minOf(29, maxDay))}"
+        val d28 = "$year-$month-${String.format(Locale.US, "%02d", minOf(28, maxDay))}"
         val d27 = "$year-$month-27"
         val d25 = "$year-$month-25"
         val d20 = "$year-$month-20"

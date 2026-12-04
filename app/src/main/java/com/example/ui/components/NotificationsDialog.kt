@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.data.local.NotificationEntity
 import com.example.ui.theme.AmberAccent
 import com.example.ui.theme.MintPrimary
@@ -88,6 +91,12 @@ fun NotificationsDialog(
     val isBn = language == "bn"
     var hasPermission by remember {
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
+    }
+    LaunchedEffect(isOpen) {
+        hasPermission = NotificationHelper.hasNotificationPermission(context)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasPermission = NotificationHelper.hasNotificationPermission(context)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(

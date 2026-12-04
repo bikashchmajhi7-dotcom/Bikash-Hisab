@@ -128,7 +128,8 @@ fun TransactionsScreen(
         val q = searchQuery.trim().lowercase()
         expenses.filter { exp ->
             val matchesCategory = selectedCategoryFilter == "all" || exp.categoryId == selectedCategoryFilter
-            val matchesPayment = selectedPaymentFilter == "all" || exp.paymentMethod == selectedPaymentFilter
+            val matchesPayment = selectedPaymentFilter == "all" ||
+                AppFormatters.normalizePaymentMethodKey(exp.paymentMethod) == AppFormatters.normalizePaymentMethodKey(selectedPaymentFilter)
             val matchesSearch = q.isEmpty() ||
                     exp.description.lowercase().contains(q) ||
                     (exp.notes?.lowercase()?.contains(q) == true) ||
@@ -175,11 +176,12 @@ fun TransactionsScreen(
                 val sb = java.lang.StringBuilder()
                 sb.append("Date,Time,Description,Category,Subcategory,Amount,Payment Method,Notes\n")
                 filteredExpenses.forEach { exp ->
-                    val cat = categoryMap[exp.categoryId]?.name ?: exp.categoryId
-                    val sub = exp.subcategoryId ?: ""
-                    val desc = exp.description.replace("\"", "\"\"")
-                    val notes = (exp.notes ?: "").replace("\"", "\"\"")
-                    sb.append("\"${exp.expenseDate}\",\"${exp.expenseTime}\",\"$desc\",\"$cat\",\"$sub\",${exp.amount},\"${exp.paymentMethod}\",\"$notes\"\n")
+                    val cat = AppFormatters.escapeCsv(categoryMap[exp.categoryId]?.name ?: exp.categoryId)
+                    val sub = AppFormatters.escapeCsv(exp.subcategoryId ?: "")
+                    val desc = AppFormatters.escapeCsv(exp.description)
+                    val pm = AppFormatters.escapeCsv(exp.paymentMethod)
+                    val notes = AppFormatters.escapeCsv(exp.notes ?: "")
+                    sb.append("\"${exp.expenseDate}\",\"${exp.expenseTime}\",\"$desc\",\"$cat\",\"$sub\",${exp.amount},\"$pm\",\"$notes\"\n")
                 }
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -851,11 +853,8 @@ fun ScreenshotExpenseCardItem(
         catName
     }
 
-    // Clean payment method display: simplify "bKash / Nagad / UPI" to "UPI" to fit cleanly
-    val paymentDisplay = when (exp.paymentMethod) {
-        "bKash / Nagad / UPI" -> "UPI"
-        else -> exp.paymentMethod
-    }
+    // Clean payment method display: simplify "bKash / Nagad / UPI" or "UPI (GPay/PhonePe...)" to "UPI"
+    val paymentDisplay = AppFormatters.normalizePaymentMethodKey(exp.paymentMethod)
 
     Card(
         modifier = Modifier
@@ -981,7 +980,7 @@ fun ScreenshotExpenseCardItem(
                             .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFF132235))
                             .border(BorderStroke(1.dp, Color(0xFF26354A)), RoundedCornerShape(6.dp))
-                            .clickable { onPaymentFilter(exp.paymentMethod) }
+                            .clickable { onPaymentFilter(paymentDisplay) }
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                             .testTag("payment_pill_${exp.id}"),
                         contentAlignment = Alignment.Center

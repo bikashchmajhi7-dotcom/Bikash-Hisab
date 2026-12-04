@@ -165,6 +165,7 @@ fun AddExpenseDialog(
     var isCopyingPhoto by remember { mutableStateOf(false) }
     var isScanningReceipt by remember { mutableStateOf(false) }
     var photoStatusMessage by remember { mutableStateOf<String?>(null) }
+    var isPhotoStatusError by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
 
     // Dropdown / Custom Dialog states
@@ -181,12 +182,15 @@ fun AddExpenseDialog(
             scope.launch {
                 isCopyingPhoto = true
                 photoStatusMessage = null
+                isPhotoStatusError = false
                 val savedPath = ReceiptImageHelper.copyImageToAppStorage(context, uri)
                 isCopyingPhoto = false
                 if (savedPath != null) {
                     photoPath = savedPath
+                    isPhotoStatusError = false
                     photoStatusMessage = if (isBn) "ছবি যুক্ত হয়েছে" else "Photo attached"
                 } else {
+                    isPhotoStatusError = true
                     photoStatusMessage = if (isBn) "ছবি লোড করা যায়নি" else "Failed to attach photo"
                 }
             }
@@ -206,7 +210,7 @@ fun AddExpenseDialog(
 
     val quickAmounts = listOf(50, 100, 200, 500, 1000, 2000, 5000)
 
-    LaunchedEffect(editingExpense, categories) {
+    LaunchedEffect(isOpen, editingExpense) {
         if (editingExpense != null) {
             amountText = if (editingExpense.amount % 1.0 == 0.0) {
                 editingExpense.amount.toInt().toString()
@@ -237,8 +241,15 @@ fun AddExpenseDialog(
             photoPath = null
         }
         photoStatusMessage = null
+        isPhotoStatusError = false
         categoryFilterText = ""
         errorText = ""
+    }
+
+    LaunchedEffect(activeCategories) {
+        if (selectedCategoryId.isBlank()) {
+            selectedCategoryId = editingExpense?.categoryId ?: activeCategories.firstOrNull()?.id ?: "cat_groceries"
+        }
     }
 
     val selectedCategoryObj = activeCategories.find { it.id == selectedCategoryId }
@@ -1147,6 +1158,7 @@ fun AddExpenseDialog(
                                 onClick = {
                                     photoPath = null
                                     photoStatusMessage = null
+                                    isPhotoStatusError = false
                                 },
                                 modifier = Modifier
                                     .size(34.dp)
@@ -1168,6 +1180,7 @@ fun AddExpenseDialog(
                                     scope.launch {
                                         isScanningReceipt = true
                                         photoStatusMessage = null
+                                        isPhotoStatusError = false
                                         val res = onAiScanReceipt(path)
                                         isScanningReceipt = false
                                         res.fold(
@@ -1184,9 +1197,11 @@ fun AddExpenseDialog(
                                                 if (!parsed.notes.isNullOrBlank()) {
                                                     notesText = parsed.notes
                                                 }
+                                                isPhotoStatusError = false
                                                 photoStatusMessage = if (isBn) "AI রসিদ থেকে তথ্য পূরণ করেছে" else "Auto-filled from receipt via AI"
                                             },
                                             onFailure = { err ->
+                                                isPhotoStatusError = true
                                                 photoStatusMessage = err.localizedMessage ?: "Receipt scan failed"
                                             }
                                         )
@@ -1237,7 +1252,7 @@ fun AddExpenseDialog(
                     Text(
                         text = photoStatusMessage!!,
                         fontSize = 11.5.sp,
-                        color = MintGreen
+                        color = if (isPhotoStatusError) AsteriskRed else MintGreen
                     )
                 }
 

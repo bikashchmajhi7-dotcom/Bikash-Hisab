@@ -196,10 +196,14 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         existingId: Long? = null
     ) {
         viewModelScope.launch {
+            val previousExpense = existingId?.takeIf { it > 0 }?.let { id ->
+                allExpenses.value.find { it.id == id }
+            }
+            val cleanPhotoPath = photoPath?.ifBlank { null }
             val expense = ExpenseEntity(
                 id = existingId ?: 0,
                 amount = amount,
-                currency = settings.value.currencyCode,
+                currency = previousExpense?.currency ?: settings.value.currencyCode,
                 categoryId = categoryId,
                 subcategoryId = subcategoryId,
                 description = description.ifBlank { "Daily Expense" },
@@ -207,10 +211,17 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 expenseTime = expenseTime,
                 paymentMethod = paymentMethod,
                 notes = notes?.ifBlank { null },
-                photoPath = photoPath?.ifBlank { null }
+                photoPath = cleanPhotoPath,
+                createdAt = previousExpense?.createdAt ?: System.currentTimeMillis()
             )
             if (existingId != null && existingId > 0) {
                 repository.updateExpense(expense)
+                val oldPath = previousExpense?.photoPath
+                if (oldPath != null && oldPath != cleanPhotoPath &&
+                    allExpenses.value.none { it.id != existingId && it.photoPath == oldPath }
+                ) {
+                    ReceiptImageHelper.deleteReceiptFile(oldPath)
+                }
             } else {
                 repository.insertExpense(expense)
             }
@@ -507,9 +518,10 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     fun recordRecurringNow(item: RecurringEntity) {
         viewModelScope.launch {
             repository.recordRecurringNow(
-                item,
-                AppFormatters.getTodayDate(),
-                AppFormatters.getCurrentTime()
+                item = item,
+                todayStr = AppFormatters.getTodayDate(),
+                currentTimeStr = AppFormatters.getCurrentTime(),
+                currencyCode = settings.value.currencyCode
             )
             checkBudgetThresholdsAndNotify()
         }
@@ -692,6 +704,9 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             signInResult.fold(
                 onSuccess = { user ->
                     val profileRes = cloudSyncRepository.upsertUserProfile(settings.value.currencyCode)
+                    profileRes.onFailure { err ->
+                        Log.w(VM_TAG, "Cloud profile sync skipped after sign-in: ${err.message}")
+                    }
                     val lastSync = profileRes.getOrNull()
                     val lang = settings.value.language
                     val msg = if (lang == "bn") {

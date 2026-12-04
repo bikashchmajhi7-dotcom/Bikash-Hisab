@@ -77,6 +77,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import com.example.ui.theme.DarkCardBg
 import com.example.ui.theme.DarkCardBorder
@@ -325,13 +327,12 @@ fun SettingsScreen(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     if (isDarkMode) MintPrimary
-                                    else if (isDarkMode) Color(0xFF131D30)
                                     else Color(0xFFF1F5F9)
                                 )
                                 .border(
                                     BorderStroke(
                                         1.dp,
-                                        if (isDarkMode) MintPrimary else if (isDarkMode) Color(0xFF1E293B) else Color(0xFFCBD5E1)
+                                        if (isDarkMode) MintPrimary else Color(0xFFCBD5E1)
                                     ),
                                     RoundedCornerShape(10.dp)
                                 )
@@ -1243,13 +1244,27 @@ private fun NotificationsSettingsCard(
     var hasNotificationPermission by remember {
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
     }
+    var pendingPermissionAction by remember { mutableStateOf<String?>(null) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasNotificationPermission = NotificationHelper.hasNotificationPermission(context)
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasNotificationPermission = granted
+        val action = pendingPermissionAction
+        pendingPermissionAction = null
         if (granted) {
-            onNotificationsEnabledChange(true)
+            when (action) {
+                "daily_reminder" -> {
+                    onNotificationsEnabledChange(true)
+                    onDailyReminderChange(true, reminderHour, reminderMinute)
+                }
+                "test" -> onSendTestNotification()
+                else -> onNotificationsEnabledChange(true)
+            }
         }
     }
 
@@ -1320,6 +1335,7 @@ private fun NotificationsSettingsCard(
                     checked = notificationsEnabled && hasNotificationPermission,
                     onCheckedChange = { checked ->
                         if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                            pendingPermissionAction = "master"
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             onNotificationsEnabledChange(checked)
@@ -1416,9 +1432,11 @@ private fun NotificationsSettingsCard(
                         checked = dailyReminderEnabled,
                         onCheckedChange = { enabled ->
                             if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                                pendingPermissionAction = "daily_reminder"
                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onDailyReminderChange(enabled, reminderHour, reminderMinute)
                             }
-                            onDailyReminderChange(enabled, reminderHour, reminderMinute)
                         },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color(0xFF062322),
@@ -1436,6 +1454,7 @@ private fun NotificationsSettingsCard(
                 OutlinedButton(
                     onClick = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                            pendingPermissionAction = "test"
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             onSendTestNotification()

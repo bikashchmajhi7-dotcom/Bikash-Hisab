@@ -1,8 +1,24 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.AppDatabase
+import com.example.data.local.BudgetEntity
+import com.example.data.local.ExpenseEntity
+import com.example.data.remote.configureAppCheck
+import com.example.data.repository.ExpenseRepository
+import com.example.util.AppFormatters
+import com.google.firebase.FirebaseApp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -12,10 +28,133 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ExampleRobolectricTest {
 
-  @Test
-  fun `read string from context`() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val appName = context.getString(R.string.app_name)
-    assertEquals("Bikash Hisab", appName)
-  }
+    private lateinit var context: Context
+    private lateinit var db: AppDatabase
+    private lateinit var repository: ExpenseRepository
+
+    @Before
+    fun setup() {
+        context = ApplicationProvider.getApplicationContext()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repository = ExpenseRepository(db)
+        context.getSharedPreferences("bikash_appcheck_meta", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    @Test
+    fun `read string from context`() {
+        val appName = context.getString(R.string.app_name)
+        assertEquals("Bikash Hisab", appName)
+    }
+
+    @Test
+    fun `configureAppCheck clears stale debug token when launched standalone`() {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context)
+        }
+        val persistenceKey = FirebaseApp.getInstance().persistenceKey
+        val debugPrefs = context.getSharedPreferences(
+            "com.google.firebase.appcheck.debug.store.$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+        debugPrefs.edit()
+            .putString("com.google.firebase.appcheck.debug.DEBUG_SECRET", "stale-random-uuid")
+            .commit()
+
+        configureAppCheck(context, Intent())
+
+        assertNull(debugPrefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null))
+    }
+
+    @Test
+    fun `configureAppCheck persists harness debug token synchronously`() {
+        val expectedToken = "11111111-2222-3333-4444-555555555555"
+        val launchIntent = Intent().putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", expectedToken)
+
+        configureAppCheck(context, launchIntent)
+
+        val persistenceKey = FirebaseApp.getInstance().persistenceKey
+        val debugPrefs = context.getSharedPreferences(
+            "com.google.firebase.appcheck.debug.store.$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+        val metaPrefs = context.getSharedPreferences("bikash_appcheck_meta", Context.MODE_PRIVATE)
+        assertEquals(
+            expectedToken,
+            debugPrefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null)
+        )
+        assertTrue(metaPrefs.getBoolean("has_intent_debug_token", false))
+    }
+
+    @Test
+    fun `AppFormatters handles payment normalization, escaping, and date bounds`() {
+        assertEquals("UPI", AppFormatters.normalizePaymentMethodKey("UPI (GPay/PhonePe...)"))
+        assertEquals("UPI", AppFormatters.normalizePaymentMethodKey("bKash / Nagad / UPI"))
+        assertEquals("Cash", AppFormatters.normalizePaymentMethodKey("Cash"))
+
+        assertEquals("&lt;b&gt;A &amp; B&lt;/b&gt;", AppFormatters.escapeHtml("<b>A & B</b>"))
+        assertEquals("Tea \"\"Special\"\"", AppFormatters.escapeCsv("Tea \"Special\""))
+
+        val swappedBounds = AppFormatters.getDateBounds("custom", "2026-10-30", "2026-10-01")
+        assertEquals("2026-10-01", swappedBounds.startDate)
+        assertEquals("2026-10-30", swappedBounds.endDate)
+
+        assertEquals(1, AppFormatters.getPeriodDayCount("today"))
+        assertTrue(AppFormatters.getPeriodDayCount("last_month") in 28..31)
+    }
+
+    @Test
+    fun `repository ensures categories, deduplicates notifications, and clears all data`() = runBlocking {
+        repository.ensureDefaultCategories()
+        val categories = repository.allCategories.first()
+        assertTrue(categories.isNotEmpty())
+
+        repository.insertExpense(
+            ExpenseEntity(
+                amount = 250.0,
+                categoryId = categories.first().id,
+                description = "Lunch",
+                expenseDate = "2026-10-20",
+                expenseTime = "13:00",
+                paymentMethod = "UPI (GPay/PhonePe...)"
+            )
+        )
+        repository.insertBudget(
+            BudgetEntity(
+                budgetType = "monthly",
+                amount = 5000.0,
+                periodStart = "2026-10-01",
+                periodEnd = "2026-10-31",
+                warningThreshold = 75
+            )
+        )
+
+        val firstInsert = repository.insertNotificationIfNew(
+            title = "Budget Alert",
+            message = "Reached 75%",
+            type = "budget_warning",
+            dedupeKey = "budget_1_warn_75"
+        )
+        val duplicateInsert = repository.insertNotificationIfNew(
+            title = "Budget Alert",
+            message = "Reached 75%",
+            type = "budget_warning",
+            dedupeKey = "budget_1_warn_75"
+        )
+        assertTrue(firstInsert)
+        assertFalse(duplicateInsert)
+
+        repository.clearAllData()
+        assertTrue(repository.allExpenses.first().isEmpty())
+        assertTrue(repository.allBudgets.first().isEmpty())
+        assertTrue(repository.allNotifications.first().isEmpty())
+    }
 }
+

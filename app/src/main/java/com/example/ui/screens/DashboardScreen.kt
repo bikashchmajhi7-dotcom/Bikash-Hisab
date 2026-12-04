@@ -133,13 +133,13 @@ fun DashboardScreen(
     val textPrimary = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val textSecondary = if (isDarkMode) Slate400 else Color(0xFF64748B)
 
-    val todayBounds = remember { AppFormatters.getDateBounds("today") }
-    val thisWeekBounds = remember { AppFormatters.getDateBounds("this_week") }
-    val thisMonthBounds = remember { AppFormatters.getDateBounds("this_month") }
-    val lastMonthBounds = remember { AppFormatters.getDateBounds("last_month") }
-    val thisQuarterBounds = remember { AppFormatters.getDateBounds("this_quarter") }
-    val thisYearBounds = remember { AppFormatters.getDateBounds("this_year") }
-    val selectedBounds = remember(dateRangeMode) { AppFormatters.getDateBounds(dateRangeMode) }
+    val todayBounds = remember(expenses) { AppFormatters.getDateBounds("today") }
+    val thisWeekBounds = remember(expenses) { AppFormatters.getDateBounds("this_week") }
+    val thisMonthBounds = remember(expenses) { AppFormatters.getDateBounds("this_month") }
+    val lastMonthBounds = remember(expenses) { AppFormatters.getDateBounds("last_month") }
+    val thisQuarterBounds = remember(expenses) { AppFormatters.getDateBounds("this_quarter") }
+    val thisYearBounds = remember(expenses) { AppFormatters.getDateBounds("this_year") }
+    val selectedBounds = remember(dateRangeMode, expenses) { AppFormatters.getDateBounds(dateRangeMode) }
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
 
     // Totals
@@ -180,8 +180,14 @@ fun DashboardScreen(
         }
     }
 
-    val dailyAverage = remember(periodTotal) {
-        if (periodTotal == 0.0) 0.0 else (periodTotal / 31.0).coerceAtLeast(0.0)
+    val earliestExpenseDate = remember(expenses) {
+        expenses.minByOrNull { it.expenseDate }?.expenseDate
+    }
+    val periodDaysCount = remember(dateRangeMode, earliestExpenseDate) {
+        AppFormatters.getPeriodDayCount(dateRangeMode, earliestExpenseDate)
+    }
+    val dailyAverage = remember(periodTotal, periodDaysCount) {
+        if (periodTotal <= 0.0) 0.0 else (periodTotal / periodDaysCount.toDouble()).coerceAtLeast(0.0)
     }
 
     // Highest spending category computed dynamically
@@ -208,11 +214,11 @@ fun DashboardScreen(
     val budgetPercent = if (monthlyBudgetAmount > 0.0) ((thisMonthTotal / monthlyBudgetAmount) * 100).toInt() else 0
     val budgetRemaining = (monthlyBudgetAmount - thisMonthTotal).coerceAtLeast(0.0)
 
-    val currentMonthName = remember {
+    val currentMonthName = remember(expenses) {
         val cal = Calendar.getInstance()
         SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
     }
-    val currentQuarterStr = remember {
+    val currentQuarterStr = remember(expenses) {
         val cal = Calendar.getInstance()
         when ((cal.get(Calendar.MONTH) / 3) + 1) {
             1 -> "Q1 (Jan - Mar)"
@@ -221,7 +227,7 @@ fun DashboardScreen(
             else -> "Q4 (Oct - Dec)"
         }
     }
-    val currentYearStr = remember {
+    val currentYearStr = remember(expenses) {
         val cal = Calendar.getInstance()
         "Year ${cal.get(Calendar.YEAR)}"
     }

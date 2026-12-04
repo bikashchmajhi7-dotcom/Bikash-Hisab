@@ -177,8 +177,11 @@ fun BudgetScreen(
                 else -> Color(0xFF10B981)      // Healthy emerald
             }
 
-            val showWarning = pct >= budget.warningThreshold.coerceAtLeast(75) || pct >= 75
-            val warningText = "Note: Over ${budget.warningThreshold}% of budget consumed."
+            val showWarning = pct >= budget.warningThreshold
+            val warningText = when {
+                pct > 100 -> "Budget limit exceeded ($pct% used)!"
+                else -> "Note: Reached $pct% of budget (alert threshold ${budget.warningThreshold}%)."
+            }
 
             BudgetCardUiState(
                 budget = budget,

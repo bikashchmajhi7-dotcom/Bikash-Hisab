@@ -100,7 +100,11 @@ fun ReportsScreen(
     // Filtered expenses based on active report tab
     val filteredExpenses = remember(expenses, selectedReportTab, customStartDate, customEndDate) {
         when (selectedReportTab) {
-            "custom" -> expenses.filter { it.expenseDate in customStartDate..customEndDate }
+            "custom" -> {
+                val start = minOf(customStartDate.trim(), customEndDate.trim())
+                val end = maxOf(customStartDate.trim(), customEndDate.trim())
+                expenses.filter { it.expenseDate in start..end }
+            }
             else -> expenses
         }
     }
@@ -115,8 +119,12 @@ fun ReportsScreen(
         sb.append("\uFEFF") // UTF-8 BOM
         sb.append("Date,Time,Description,Category,Subcategory,Payment Method,Amount,Currency,Notes\n")
         filteredExpenses.forEach { exp ->
-            val catName = categoryMap[exp.categoryId]?.name ?: "Uncategorized"
-            sb.append("\"${exp.expenseDate}\",\"${exp.expenseTime}\",\"${exp.description.replace("\"", "\"\"")}\",\"$catName\",\"${exp.subcategoryId ?: ""}\",\"${exp.paymentMethod}\",${exp.amount},\"${exp.currency}\",\"${(exp.notes ?: "").replace("\"", "\"\"")}\"\n")
+            val catName = AppFormatters.escapeCsv(categoryMap[exp.categoryId]?.name ?: "Uncategorized")
+            val subName = AppFormatters.escapeCsv(exp.subcategoryId ?: "")
+            val desc = AppFormatters.escapeCsv(exp.description)
+            val pm = AppFormatters.escapeCsv(exp.paymentMethod)
+            val notes = AppFormatters.escapeCsv(exp.notes ?: "")
+            sb.append("\"${exp.expenseDate}\",\"${exp.expenseTime}\",\"$desc\",\"$catName\",\"$subName\",\"$pm\",${exp.amount},\"${AppFormatters.escapeCsv(exp.currency)}\",\"$notes\"\n")
         }
         val totalAmount = filteredExpenses.sumOf { it.amount }
         sb.append("TOTAL,,,,,,$totalAmount,\"$currencySymbol\",\"Total ${filteredExpenses.size} transactions\"\n")
@@ -183,16 +191,19 @@ fun ReportsScreen(
                         <tbody>
             """.trimIndent())
 
+            val safeCurrency = AppFormatters.escapeHtml(currencySymbol)
             filteredExpenses.forEach { exp ->
-                val catName = categoryMap[exp.categoryId]?.name ?: "Uncategorized"
-                val dateStr = AppFormatters.formatDateDisplay(exp.expenseDate)
+                val catName = AppFormatters.escapeHtml(categoryMap[exp.categoryId]?.name ?: "Uncategorized")
+                val dateStr = AppFormatters.escapeHtml(AppFormatters.formatDateDisplay(exp.expenseDate))
+                val desc = AppFormatters.escapeHtml(exp.description)
+                val pm = AppFormatters.escapeHtml(exp.paymentMethod)
                 htmlBuilder.append("""
                     <tr>
                         <td>$dateStr</td>
-                        <td><strong>${exp.description}</strong></td>
+                        <td><strong>$desc</strong></td>
                         <td>$catName</td>
-                        <td>${exp.paymentMethod}</td>
-                        <td class="amount">$currencySymbol ${integerFormat.format(exp.amount)}</td>
+                        <td>$pm</td>
+                        <td class="amount">$safeCurrency ${integerFormat.format(exp.amount)}</td>
                     </tr>
                 """.trimIndent())
             }
@@ -1008,6 +1019,7 @@ private fun formatMonthKey(monthKey: String): String {
 }
 
 private fun getQuarterKey(dateStr: String): String {
+    if (dateStr.length < 7) return "Quarter"
     return try {
         val year = dateStr.take(4)
         val month = dateStr.substring(5, 7)
