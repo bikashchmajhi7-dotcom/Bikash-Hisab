@@ -238,12 +238,13 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 if (settings.value.voiceFeedbackEnabled) {
                     val catBn = allCategories.value.find { it.id == categoryId }?.nameBn
                     voiceAnnouncer.speak(
-                        BengaliVoiceAnnouncer.buildExpenseAddedMessage(
+                        message = BengaliVoiceAnnouncer.buildExpenseAddedMessage(
                             description = expense.description,
                             categoryNameBn = catBn,
                             amount = expense.amount,
                             currencyCode = expense.currency
-                        )
+                        ),
+                        voiceName = settings.value.aiVoiceName
                     )
                 }
             }
@@ -264,12 +265,13 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             if (settings.value.voiceFeedbackEnabled) {
                 val catBn = allCategories.value.find { it.id == expense.categoryId }?.nameBn
                 voiceAnnouncer.speak(
-                    BengaliVoiceAnnouncer.buildExpenseAddedMessage(
+                    message = BengaliVoiceAnnouncer.buildExpenseAddedMessage(
                         description = expense.description,
                         categoryNameBn = catBn,
                         amount = duplicated.amount,
                         currencyCode = duplicated.currency
-                    )
+                    ),
+                    voiceName = settings.value.aiVoiceName
                 )
             }
             checkBudgetThresholdsAndNotify()
@@ -296,7 +298,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun speakBengaliConfirmation(message: String) {
-        voiceAnnouncer.speak(message)
+        voiceAnnouncer.speak(message, voiceName = settings.value.aiVoiceName)
     }
 
     fun resetAiVoiceState() {
@@ -447,15 +449,15 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             )
         }
 
+        checkBudgetThresholdsAndNotify()
         val spokenConfirmation = BengaliVoiceAnnouncer.buildMultipleExpensesAddedMessage(
             items = savedList.map { it.description to it.amount },
             currencyCode = settings.value.currencyCode
         )
         if (settings.value.voiceFeedbackEnabled) {
-            voiceAnnouncer.speak(spokenConfirmation)
+            voiceAnnouncer.speak(spokenConfirmation, voiceName = settings.value.aiVoiceName)
         }
 
-        checkBudgetThresholdsAndNotify()
         scheduleAutoBackup()
         _aiVoiceUiState.value = AiVoiceUiState.Success(
             transcript = transcript,
@@ -490,7 +492,8 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.insertCategory(cat)
                 if (settings.value.voiceFeedbackEnabled) {
                     voiceAnnouncer.speak(
-                        BengaliVoiceAnnouncer.buildCategoryAddedMessage(cat.nameBn)
+                        message = BengaliVoiceAnnouncer.buildCategoryAddedMessage(cat.nameBn),
+                        voiceName = settings.value.aiVoiceName
                     )
                 }
             }
@@ -536,12 +539,13 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 if (settings.value.voiceFeedbackEnabled) {
                     val catBn = categoryId?.let { cid -> allCategories.value.find { it.id == cid }?.nameBn }
                     voiceAnnouncer.speak(
-                        BengaliVoiceAnnouncer.buildBudgetAddedMessage(
+                        message = BengaliVoiceAnnouncer.buildBudgetAddedMessage(
                             budgetType = budgetType,
                             categoryNameBn = catBn,
                             amount = amount,
                             currencyCode = settings.value.currencyCode
-                        )
+                        ),
+                        voiceName = settings.value.aiVoiceName
                     )
                 }
             }
@@ -585,11 +589,12 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.insertRecurring(r)
                 if (settings.value.voiceFeedbackEnabled) {
                     voiceAnnouncer.speak(
-                        BengaliVoiceAnnouncer.buildRecurringAddedMessage(
+                        message = BengaliVoiceAnnouncer.buildRecurringAddedMessage(
                             title = title,
                             amount = amount,
                             currencyCode = settings.value.currencyCode
-                        )
+                        ),
+                        voiceName = settings.value.aiVoiceName
                     )
                 }
             }
@@ -607,12 +612,13 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             if (settings.value.voiceFeedbackEnabled) {
                 val catBn = allCategories.value.find { it.id == item.categoryId }?.nameBn
                 voiceAnnouncer.speak(
-                    BengaliVoiceAnnouncer.buildExpenseAddedMessage(
+                    message = BengaliVoiceAnnouncer.buildExpenseAddedMessage(
                         description = item.title,
                         categoryNameBn = catBn,
                         amount = item.amount,
                         currencyCode = settings.value.currencyCode
-                    )
+                    ),
+                    voiceName = settings.value.aiVoiceName
                 )
             }
             checkBudgetThresholdsAndNotify()
@@ -755,6 +761,16 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // Settings actions
+    fun setCurrency(code: String, symbol: String) {
+        userPreferences.updateCurrency(code, symbol)
+        scheduleAutoBackup()
+    }
+
+    fun setLanguage(lang: String) {
+        userPreferences.updateLanguage(lang)
+    }
+
     fun setVoiceFeedbackEnabled(enabled: Boolean) {
         userPreferences.updateVoiceFeedbackEnabled(enabled)
         if (!enabled) {
@@ -764,18 +780,21 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setAiVoiceName(voiceName: String) {
+        userPreferences.updateAiVoiceName(voiceName)
+        if (settings.value.voiceFeedbackEnabled) {
+            voiceAnnouncer.speak(
+                message = "আরে বস, এখন থেকে আমি এই ভয়েসে কথা বলবো!",
+                voiceName = voiceName
+            )
+        }
+    }
+
     fun testVoiceFeedback() {
-        voiceAnnouncer.speak("আরে বস, চা ৩০ টাকা অ্যাড করে দিয়েছি! আমি তোমার বন্ধু হিসাব সহকারী।")
-    }
-
-    // Settings actions
-    fun setCurrency(code: String, symbol: String) {
-        userPreferences.updateCurrency(code, symbol)
-        scheduleAutoBackup()
-    }
-
-    fun setLanguage(lang: String) {
-        userPreferences.updateLanguage(lang)
+        voiceAnnouncer.speak(
+            message = "আরে বস, চা ত্রিশ টাকা অ্যাড করে দিয়েছি! আমি তোমার বন্ধু হিসাব সহকারী।",
+            voiceName = settings.value.aiVoiceName
+        )
     }
 
     fun setTheme(isDark: Boolean, isSystem: Boolean) {

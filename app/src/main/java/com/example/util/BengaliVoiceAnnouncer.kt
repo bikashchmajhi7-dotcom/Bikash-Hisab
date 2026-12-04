@@ -4,182 +4,183 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
-import android.speech.tts.Voice as AndroidTtsVoice
 import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.InlineDataPart
 import com.google.firebase.ai.type.PublicPreviewAPI
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.SpeechConfig
 import com.google.firebase.ai.type.Voice
+import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToLong
 
 private const val TTS_TAG = "BengaliVoiceAnnouncer"
-private const val GEMINI_TTS_MODEL = "gemini-3.1-flash-tts-preview"
-private const val GEMINI_TTS_TIMEOUT_MS = 12_000L
-private const val DEFAULT_PCM_RATE = 24_000
-private val RATE_REGEX = Regex("rate=(\\d+)", RegexOption.IGNORE_CASE)
+private const val SAMPLE_RATE_HZ = 24_000
+private const val PRIMARY_TTS_MODEL = "gemini-3.8-flash-lite-tts"
+private const val FALLBACK_TTS_MODEL = "gemini-3.8-flash-tts"
+private const val PRIMARY_TTS_TIMEOUT_MS = 12_000L
+private const val FALLBACK_TTS_TIMEOUT_MS = 15_000L
 
-@OptIn(PublicPreviewAPI::class)
+data class AiVoiceOption(
+    val id: String,
+    val labelEn: String,
+    val labelBn: String
+)
+
 class BengaliVoiceAnnouncer(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private var activeSpeakJob: Job? = null
+    @Volatile
+    private var currentSpeechJob: Job? = null
+
+    @Volatile
     private var activeAudioTrack: AudioTrack? = null
-    private var activeMediaPlayer: MediaPlayer? = null
 
+    @Volatile
     private var fallbackTts: TextToSpeech? = null
-    private var isFallbackInitialized = false
-    private var isFallbackInitializing = false
-    private var pendingFallbackUtterance: String? = null
 
-    private val geminiTtsModel: GenerativeModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = GEMINI_TTS_MODEL,
-            generationConfig = generationConfig {
-                responseModalities = listOf(ResponseModality.AUDIO)
-                speechConfig = SpeechConfig(
-                    voice = Voice("Achird") // Warm, friendly human persona
-                )
-            }
-        )
+    @Volatile
+    private var isFallbackTtsReady = false
+
+    @Volatile
+    private var isFallbackInitStarted = false
+
+    @Volatile
+    private var pendingFallbackMessage: String? = null
+
+    private val pcmCache = ConcurrentHashMap<String, ByteArray>()
+    private val modelCache = ConcurrentHashMap<String, GenerativeModel>()
+
+    @OptIn(PublicPreviewAPI::class)
+    private fun getOrCreateTtsModel(modelName: String, voiceName: String): GenerativeModel {
+        val safeVoice = SUPPORTED_VOICES.firstOrNull { it.id == voiceName }?.id ?: DEFAULT_VOICE_ID
+        val key = "$modelName:$safeVoice"
+        return modelCache.getOrPut(key) {
+            Firebase.ai.generativeModel(
+                modelName = modelName,
+                generationConfig = generationConfig {
+                    responseModalities = listOf(ResponseModality.AUDIO)
+                    speechConfig = SpeechConfig(
+                        voice = Voice(safeVoice),
+                        languageCode = "bn-IN"
+                    )
+                }
+            )
+        }
     }
 
     fun warmUp() {
         ensureFallbackTtsInitialized()
     }
 
-    fun speak(message: String) {
-        val clean = message.trim()
-        if (clean.isBlank()) return
+    fun speak(message: String, voiceName: String = DEFAULT_VOICE_ID) {
+        val cleanText = message.trim()
+        if (cleanText.isEmpty()) return
 
-        stopPlaybackOnly()
-        activeSpeakJob?.cancel()
-        activeSpeakJob = scope.launch {
-            val playedViaGemini = try {
-                speakWithGeminiHumanVoice(clean)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Log.w(TTS_TAG, "Gemini human TTS failed, falling back to device TTS: ${e.message}")
-                false
-            }
-            if (!playedViaGemini) {
-                speakWithFallbackTts(clean)
-            }
-        }
-    }
+        currentSpeechJob?.cancel()
+        stopActiveAudio()
 
-    private suspend fun speakWithGeminiHumanVoice(text: String): Boolean {
-        val styledPrompt = buildFriendlyDirectorPrompt(text)
-        var detectedMime = "audio/L16;codec=pcm;rate=$DEFAULT_PCM_RATE"
-        var sampleRate = DEFAULT_PCM_RATE
-        var audioTrack: AudioTrack? = null
-        var totalFramesWritten = 0L
-        val nonPcmBuffer = ByteArrayOutputStream()
-        var isRawPcm = true
-        var receivedAnyAudio = false
-
-        try {
-            withTimeout(GEMINI_TTS_TIMEOUT_MS) {
-                geminiTtsModel.generateContentStream(styledPrompt).collect { chunk ->
-                    val parts = chunk.candidates.firstOrNull()?.content?.parts.orEmpty()
-                    for (part in parts) {
-                        val audioPart = part as? InlineDataPart ?: continue
-                        val bytes = audioPart.inlineData
-                        if (bytes.isEmpty()) continue
-                        receivedAnyAudio = true
-
-                        if (audioPart.mimeType.isNotBlank()) {
-                            detectedMime = audioPart.mimeType
-                        }
-                        val lowerMime = detectedMime.lowercase(Locale.US)
-                        sampleRate = RATE_REGEX.find(lowerMime)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                            ?: DEFAULT_PCM_RATE
-
-                        if ("pcm" in lowerMime || "l16" in lowerMime) {
-                            isRawPcm = true
-                            val track = audioTrack ?: createStreamingPcmTrack(sampleRate).also {
-                                audioTrack = it
-                                activeAudioTrack = it
-                                it.play()
-                            }
-                            val writtenBytes = writePcmBlocking(track, bytes)
-                            totalFramesWritten += (writtenBytes / 2L)
-                        } else {
-                            isRawPcm = false
-                            nonPcmBuffer.write(bytes)
-                        }
-                    }
+        currentSpeechJob = scope.launch {
+            val cacheKey = "$voiceName::$cleanText"
+            val cachedPcm = pcmCache[cacheKey]
+            if (cachedPcm != null && cachedPcm.isNotEmpty()) {
+                try {
+                    playPcmBuffer(cachedPcm)
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TTS_TAG, "Cached PCM playback failed, regenerating", e)
                 }
             }
 
-            if (!receivedAnyAudio) {
-                return false
+            val streamed = try {
+                synthesizeAndPlayWithFailover(cleanText, voiceName, cacheKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TTS_TAG, "Gemini natural voice failed (${e.message}), falling back to Android TTS")
+                false
             }
 
-            if (isRawPcm && audioTrack != null) {
-                waitForAudioTrackDrain(audioTrack!!, totalFramesWritten, sampleRate)
-                releaseAudioTrack(audioTrack)
-                return true
+            if (!streamed) {
+                currentCoroutineContext().ensureActive()
+                speakWithAndroidTtsFallback(cleanText)
             }
-
-            val encodedBytes = nonPcmBuffer.toByteArray()
-            if (encodedBytes.isNotEmpty()) {
-                return playEncodedAudioBytes(encodedBytes, detectedMime)
-            }
-            return false
-        } catch (e: CancellationException) {
-            releaseAudioTrack(audioTrack)
-            throw e
-        } catch (e: Throwable) {
-            releaseAudioTrack(audioTrack)
-            throw e
         }
     }
 
-    private fun buildFriendlyDirectorPrompt(transcript: String): String {
-        return """
-            # AUDIO PROFILE: Close Bengali Buddy
-            ## SCENE
-            A warm, relaxed voice chat where a helpful friend confirms an expense entry in natural everyday Bengali.
+    private suspend fun synthesizeAndPlayWithFailover(
+        text: String,
+        voiceName: String,
+        cacheKey: String
+    ): Boolean {
+        val primary = getOrCreateTtsModel(PRIMARY_TTS_MODEL, voiceName)
+        val fallback = getOrCreateTtsModel(FALLBACK_TTS_MODEL, voiceName)
 
-            ### DIRECTOR'S NOTES
-            Style: Completely natural human Bengali voice, warm, upbeat, and friendly like a close buddy talking casually (ChatGPT Voice style). Expressive intonation with a friendly smile, zero robotic cadence.
-            Pacing: Smooth conversational rhythm with natural pauses at commas.
+        try {
+            return withTimeout(PRIMARY_TTS_TIMEOUT_MS) {
+                streamFromModelAndPlay(primary, text, cacheKey)
+            }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TTS_TAG, "Primary TTS timed out, failing over to $FALLBACK_TTS_MODEL", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                throw e
+            }
+            Log.w(TTS_TAG, "Primary TTS transient failure, failing over to $FALLBACK_TTS_MODEL", e)
+        }
 
-            #### TRANSCRIPT
-            $transcript
-        """.trimIndent()
+        return withTimeout(FALLBACK_TTS_TIMEOUT_MS) {
+            streamFromModelAndPlay(fallback, text, cacheKey)
+        }
     }
 
-    private fun createStreamingPcmTrack(sampleRate: Int): AudioTrack {
-        val minBuf = AudioTrack.getMinBufferSize(
-            sampleRate,
+    private suspend fun streamFromModelAndPlay(
+        model: GenerativeModel,
+        text: String,
+        cacheKey: String
+    ): Boolean {
+        val prompt = content {
+            text(text)
+        }
+
+        val minBufSize = AudioTrack.getMinBufferSize(
+            SAMPLE_RATE_HZ,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(sampleRate / 2)
+        ).coerceAtLeast(8192)
+        val bufferBytes = maxOf(minBufSize * 4, 32_768)
 
-        return AudioTrack.Builder()
+        val audioTrack = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -189,280 +190,280 @@ class BengaliVoiceAnnouncer(context: Context) {
             .setAudioFormat(
                 AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sampleRate)
+                    .setSampleRate(SAMPLE_RATE_HZ)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(minBuf * 2)
+            .setBufferSizeInBytes(bufferBytes)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
-    }
 
-    private fun writePcmBlocking(track: AudioTrack, data: ByteArray): Int {
-        var offset = 0
-        while (offset < data.size) {
-            val written = track.write(data, offset, data.size - offset, AudioTrack.WRITE_BLOCKING)
-            if (written <= 0) break
-            offset += written
-        }
-        return offset
-    }
+        activeAudioTrack = audioTrack
+        val collectedPcm = ByteArrayOutputStream()
+        var started = false
+        var totalBytesWritten = 0L
 
-    private suspend fun waitForAudioTrackDrain(track: AudioTrack, totalFrames: Long, sampleRate: Int) {
-        if (totalFrames <= 0L) return
-        val maxWaitMs = ((totalFrames * 1000L) / sampleRate.coerceAtLeast(8000)) + 1500L
-        val startMs = System.currentTimeMillis()
-        while (System.currentTimeMillis() - startMs < maxWaitMs) {
-            val head = try {
-                track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
-            } catch (_: Throwable) {
-                break
-            }
-            if (head >= totalFrames) break
-            delay(60L)
-        }
-        delay(120L)
-    }
-
-    private suspend fun playEncodedAudioBytes(bytes: ByteArray, mimeType: String): Boolean {
-        val lower = mimeType.lowercase(Locale.US)
-        if ("wav" in lower && bytes.size > 44) {
-            val pcmData = bytes.copyOfRange(44, bytes.size)
-            val rate = RATE_REGEX.find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: DEFAULT_PCM_RATE
-            val track = createStreamingPcmTrack(rate)
-            activeAudioTrack = track
-            return try {
-                track.play()
-                val written = writePcmBlocking(track, pcmData)
-                waitForAudioTrackDrain(track, written / 2L, rate)
-                true
-            } finally {
-                releaseAudioTrack(track)
-            }
-        }
-
-        val ext = when {
-            "mp3" in lower || "mpeg" in lower -> "mp3"
-            "ogg" in lower -> "ogg"
-            "wav" in lower -> "wav"
-            else -> "m4a"
-        }
-        val tempFile = File(appContext.cacheDir, "gemini_voice_${System.currentTimeMillis()}.$ext")
-        return try {
-            tempFile.writeBytes(bytes)
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                setDataSource(tempFile.absolutePath)
-                prepare()
-            }
-            activeMediaPlayer = player
-            player.start()
-            while (player.isPlaying) {
-                delay(80L)
-            }
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Log.w(TTS_TAG, "MediaPlayer playback failed: ${e.message}")
-            false
-        } finally {
-            releaseMediaPlayer()
-            try {
-                tempFile.delete()
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    private fun ensureFallbackTtsInitialized() {
-        if (isFallbackInitialized || isFallbackInitializing) return
-        isFallbackInitializing = true
         try {
-            fallbackTts = TextToSpeech(appContext) { status ->
-                isFallbackInitializing = false
-                if (status == TextToSpeech.SUCCESS) {
-                    configureFallbackBengaliVoice()
-                    isFallbackInitialized = true
-                    val queued = pendingFallbackUtterance
-                    pendingFallbackUtterance = null
-                    if (!queued.isNullOrBlank()) {
-                        speakFallbackInternal(queued)
+            model.generateContentStream(prompt).collect { chunk ->
+                currentCoroutineContext().ensureActive()
+                val parts = chunk.candidates.firstOrNull()?.content?.parts.orEmpty()
+                for (part in parts) {
+                    if (part is InlineDataPart) {
+                        val rawBytes = part.inlineData
+                        if (rawBytes.isEmpty()) continue
+                        if (!started) {
+                            audioTrack.play()
+                            started = true
+                        }
+                        collectedPcm.write(rawBytes)
+                        writeAllBytes(audioTrack, rawBytes)
+                        totalBytesWritten += rawBytes.size
                     }
-                } else {
-                    Log.w(TTS_TAG, "Device TextToSpeech init failed status=$status")
                 }
             }
-        } catch (e: Throwable) {
-            isFallbackInitializing = false
-            Log.w(TTS_TAG, "Device TextToSpeech unavailable: ${e.message}")
+
+            if (totalBytesWritten == 0L) {
+                return false
+            }
+
+            val fullBytes = collectedPcm.toByteArray()
+            if (fullBytes.isNotEmpty() && pcmCache.size < 20) {
+                pcmCache[cacheKey] = fullBytes
+            }
+
+            waitForAudioTrackDrain(audioTrack, totalBytesWritten / 2L)
+            return true
+        } finally {
+            runCatching {
+                if (activeAudioTrack === audioTrack) {
+                    activeAudioTrack = null
+                }
+                if (audioTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    audioTrack.stop()
+                }
+                audioTrack.release()
+            }
         }
     }
 
-    private fun configureFallbackBengaliVoice() {
-        val engine = fallbackTts ?: return
-        try {
-            engine.setAudioAttributes(
+    private suspend fun playPcmBuffer(pcmBytes: ByteArray) {
+        val minBufSize = AudioTrack.getMinBufferSize(
+            SAMPLE_RATE_HZ,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(8192)
+        val bufferBytes = maxOf(minBufSize * 4, 32_768)
+
+        val audioTrack = AudioTrack.Builder()
+            .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            engine.setSpeechRate(1.02f)
-            engine.setPitch(1.03f)
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(SAMPLE_RATE_HZ)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(bufferBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
 
-            val bestVoice = selectBestFallbackVoice(engine)
-            if (bestVoice != null) {
-                engine.voice = bestVoice
-            } else {
-                val bdResult = engine.setLanguage(Locale("bn", "BD"))
-                if (bdResult == TextToSpeech.LANG_MISSING_DATA || bdResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    val inResult = engine.setLanguage(Locale("bn", "IN"))
-                    if (inResult == TextToSpeech.LANG_MISSING_DATA || inResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        engine.setLanguage(Locale("bn"))
+        activeAudioTrack = audioTrack
+        try {
+            audioTrack.play()
+            writeAllBytes(audioTrack, pcmBytes)
+            waitForAudioTrackDrain(audioTrack, pcmBytes.size / 2L)
+        } finally {
+            runCatching {
+                if (activeAudioTrack === audioTrack) {
+                    activeAudioTrack = null
+                }
+                if (audioTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    audioTrack.stop()
+                }
+                audioTrack.release()
+            }
+        }
+    }
+
+    private suspend fun writeAllBytes(audioTrack: AudioTrack, data: ByteArray) {
+        var offset = 0
+        while (offset < data.size) {
+            currentCoroutineContext().ensureActive()
+            val written = audioTrack.write(data, offset, data.size - offset)
+            if (written <= 0) break
+            offset += written
+        }
+    }
+
+    private suspend fun waitForAudioTrackDrain(audioTrack: AudioTrack, totalFrames: Long) {
+        if (totalFrames <= 0L) return
+        val maxWaitMs = (totalFrames * 1000L / SAMPLE_RATE_HZ) + 1200L
+        val startMs = System.currentTimeMillis()
+        while (System.currentTimeMillis() - startMs < maxWaitMs) {
+            currentCoroutineContext().ensureActive()
+            val headPos = runCatching { audioTrack.playbackHeadPosition.toLong() and 0xFFFFFFFFL }
+                .getOrDefault(totalFrames)
+            if (headPos >= totalFrames) {
+                delay(60L)
+                break
+            }
+            delay(40L)
+        }
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) {
+            return true
+        }
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase()
+            if ("app check" in message || Regex("\\b(?:400|401|403)\\b").containsMatchIn(message)) {
+                return false
+            }
+            return Regex("\\b(?:429|503|504)\\b").containsMatchIn(message) ||
+                listOf("unavailable", "overloaded", "high demand", "quota", "rate limit", "deadline exceeded")
+                    .any { it in message }
+        }
+        return false
+    }
+
+    private fun ensureFallbackTtsInitialized() {
+        if (isFallbackInitStarted) return
+        isFallbackInitStarted = true
+        try {
+            fallbackTts = TextToSpeech(appContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    configureFallbackLocale()
+                    isFallbackTtsReady = true
+                    val queued = pendingFallbackMessage
+                    pendingFallbackMessage = null
+                    if (!queued.isNullOrBlank()) {
+                        dispatchFallbackSpeak(queued)
                     }
+                } else {
+                    isFallbackTtsReady = false
                 }
             }
-        } catch (e: Throwable) {
-            Log.w(TTS_TAG, "Unable to configure fallback Bengali voice: ${e.message}")
+        } catch (e: Exception) {
+            isFallbackInitStarted = false
+            Log.w(TTS_TAG, "Fallback TTS unavailable: ${e.message}")
         }
     }
 
-    private fun selectBestFallbackVoice(engine: TextToSpeech): AndroidTtsVoice? {
-        val voices = try {
-            engine.voices
-        } catch (_: Throwable) {
-            null
-        } ?: return null
-
-        return voices
-            .filter { it.locale.language.equals("bn", ignoreCase = true) }
-            .maxByOrNull { voice ->
-                var score = voice.quality
-                if (voice.locale.country.equals("BD", ignoreCase = true)) score += 100
-                if (!voice.isNetworkConnectionRequired) score += 20
-                score
-            }
-    }
-
-    private fun speakWithFallbackTts(message: String) {
-        if (!isFallbackInitialized) {
-            pendingFallbackUtterance = message
-            ensureFallbackTtsInitialized()
-            return
-        }
-        speakFallbackInternal(message)
-    }
-
-    private fun speakFallbackInternal(message: String) {
+    private fun configureFallbackLocale() {
         val engine = fallbackTts ?: return
-        try {
+        val preferredLocales = listOf(
+            Locale.forLanguageTag("bn-BD"),
+            Locale.forLanguageTag("bn-IN"),
+            Locale.forLanguageTag("bn")
+        )
+        for (locale in preferredLocales) {
+            val res = runCatching { engine.isLanguageAvailable(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            if (res >= TextToSpeech.LANG_AVAILABLE) {
+                engine.language = locale
+                break
+            }
+        }
+        engine.setSpeechRate(1.02f)
+        engine.setPitch(1.03f)
+    }
+
+    private suspend fun speakWithAndroidTtsFallback(message: String) {
+        withContext(Dispatchers.Main) {
+            if (!isFallbackInitStarted) {
+                pendingFallbackMessage = message
+                ensureFallbackTtsInitialized()
+                return@withContext
+            }
+            if (!isFallbackTtsReady) {
+                pendingFallbackMessage = message
+                return@withContext
+            }
+            dispatchFallbackSpeak(message)
+        }
+    }
+
+    private fun dispatchFallbackSpeak(message: String) {
+        val engine = fallbackTts ?: return
+        runCatching {
             val params = Bundle().apply {
                 putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
             }
-            engine.speak(
-                message,
-                TextToSpeech.QUEUE_FLUSH,
-                params,
-                "bikash_hisab_${System.currentTimeMillis()}"
-            )
-        } catch (e: Throwable) {
-            Log.w(TTS_TAG, "Fallback TTS speak failed: ${e.message}")
+            engine.speak(message, TextToSpeech.QUEUE_FLUSH, params, "bikash_voice_${System.currentTimeMillis()}")
         }
     }
 
-    private fun releaseAudioTrack(track: AudioTrack?) {
-        val target = track ?: activeAudioTrack ?: return
-        try {
-            if (target.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                target.stop()
+    private fun stopActiveAudio() {
+        val track = activeAudioTrack
+        activeAudioTrack = null
+        if (track != null) {
+            runCatching {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    track.pause()
+                    track.flush()
+                    track.stop()
+                }
+                track.release()
             }
-            target.release()
-        } catch (_: Throwable) {
         }
-        if (activeAudioTrack === target) {
-            activeAudioTrack = null
-        }
-    }
-
-    private fun releaseMediaPlayer() {
-        try {
-            activeMediaPlayer?.apply {
-                if (isPlaying) stop()
-                release()
-            }
-        } catch (_: Throwable) {
-        }
-        activeMediaPlayer = null
-    }
-
-    private fun stopPlaybackOnly() {
-        pendingFallbackUtterance = null
-        releaseAudioTrack(activeAudioTrack)
-        releaseMediaPlayer()
-        try {
-            fallbackTts?.stop()
-        } catch (_: Throwable) {
-        }
+        runCatching { fallbackTts?.stop() }
     }
 
     fun stop() {
-        activeSpeakJob?.cancel()
-        activeSpeakJob = null
-        stopPlaybackOnly()
+        pendingFallbackMessage = null
+        currentSpeechJob?.cancel()
+        currentSpeechJob = null
+        stopActiveAudio()
     }
 
     fun shutdown() {
-        activeSpeakJob?.cancel()
-        activeSpeakJob = null
-        stopPlaybackOnly()
+        stop()
         scope.cancel()
-        isFallbackInitialized = false
-        isFallbackInitializing = false
-        try {
+        runCatching {
             fallbackTts?.shutdown()
-        } catch (_: Throwable) {
+            fallbackTts = null
         }
-        fallbackTts = null
+        isFallbackTtsReady = false
+        isFallbackInitStarted = false
+        pcmCache.clear()
+        modelCache.clear()
     }
 
     companion object {
+        const val DEFAULT_VOICE_ID = "Achird"
+
+        val SUPPORTED_VOICES = listOf(
+            AiVoiceOption("Achird", "Achird (Friendly Buddy)", "আচির্ড (বন্ধু সুলভ)"),
+            AiVoiceOption("Puck", "Puck (Upbeat)", "পাক (চটপটে)"),
+            AiVoiceOption("Sulafat", "Sulafat (Warm Female)", "সুলাফাত (মিষ্টি কণ্ঠ)"),
+            AiVoiceOption("Zephyr", "Zephyr (Bright Female)", "জেফির (প্রাণবন্ত)")
+        )
+
         private val BENGALI_DIGITS = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
 
-        fun toBengaliDigits(input: String): String {
-            val sb = StringBuilder(input.length)
+        fun toBengaliNumerals(input: String): String = buildString(input.length) {
             for (ch in input) {
                 if (ch in '0'..'9') {
-                    sb.append(BENGALI_DIGITS[ch - '0'])
+                    append(BENGALI_DIGITS[ch - '0'])
                 } else {
-                    sb.append(ch)
+                    append(ch)
                 }
             }
-            return sb.toString()
         }
 
-        fun formatBengaliAmount(amount: Double): String {
-            val roundedTwo = (amount * 100.0).roundToLong()
-            val whole = roundedTwo / 100L
-            val fraction = kotlin.math.abs(roundedTwo % 100L)
-            val raw = if (fraction == 0L) {
-                whole.toString()
-            } else if (fraction % 10L == 0L) {
-                "$whole.${fraction / 10L}"
+        fun formatAmountBengali(amount: Double, currencyCode: String): String {
+            val rounded = (amount * 100.0).roundToLong() / 100.0
+            val numericStr = if (rounded % 1.0 == 0.0) {
+                rounded.toLong().toString()
             } else {
-                String.format(Locale.US, "%d.%02d", whole, fraction)
+                String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
             }
-            return toBengaliDigits(raw)
-        }
-
-        fun currencyWordInBengali(currencyCode: String): String {
-            return when (currencyCode.uppercase(Locale.US)) {
-                "INR", "BDT" -> "টাকা"
+            val unit = when (currencyCode.uppercase(Locale.US)) {
                 "USD" -> "ডলার"
                 "EUR" -> "ইউরো"
                 "GBP" -> "পাউন্ড"
@@ -470,6 +471,7 @@ class BengaliVoiceAnnouncer(context: Context) {
                 "AED" -> "দিরহাম"
                 else -> "টাকা"
             }
+            return "${toBengaliNumerals(numericStr)} $unit"
         }
 
         fun buildExpenseAddedMessage(
@@ -478,14 +480,14 @@ class BengaliVoiceAnnouncer(context: Context) {
             amount: Double,
             currencyCode: String
         ): String {
+            val cleanedDesc = description.trim()
             val itemLabel = when {
-                description.isBlank() || description.equals("Daily Expense", ignoreCase = true) ->
-                    categoryNameBn?.takeIf { it.isNotBlank() } ?: "নতুন খরচ"
-                else -> description.trim()
+                cleanedDesc.isEmpty() || cleanedDesc.equals("Daily Expense", ignoreCase = true) ->
+                    categoryNameBn?.takeIf { it.isNotBlank() } ?: "দৈনন্দিন খরচ"
+                else -> cleanedDesc
             }
-            val amtText = formatBengaliAmount(amount)
-            val unit = currencyWordInBengali(currencyCode)
-            return "আরে বস, $itemLabel, $amtText $unit অ্যাড করে দিয়েছি!"
+            val amountStr = formatAmountBengali(amount, currencyCode)
+            return "আরে বস, $itemLabel, $amountStr অ্যাড করে দিয়েছি!"
         }
 
         fun buildMultipleExpensesAddedMessage(
@@ -497,13 +499,22 @@ class BengaliVoiceAnnouncer(context: Context) {
                 val (desc, amt) = items.first()
                 return buildExpenseAddedMessage(desc, null, amt, currencyCode)
             }
-            val unit = currencyWordInBengali(currencyCode)
             val total = items.sumOf { it.second }
-            val shown = items.take(3).joinToString(", ") { (desc, amt) ->
-                "${desc.trim().ifBlank { "খরচ" }} ${formatBengaliAmount(amt)} $unit"
+            val totalStr = formatAmountBengali(total, currencyCode)
+            return if (items.size <= 3) {
+                val parts = items.joinToString(", ") { (desc, amt) ->
+                    val label = desc.trim().ifBlank { "খরচ" }
+                    "$label ${formatAmountBengali(amt, currencyCode)}"
+                }
+                "আরে বস, $parts, মোট $totalStr অ্যাড করে দিয়েছি!"
+            } else {
+                val firstTwo = items.take(2).joinToString(", ") { (desc, amt) ->
+                    val label = desc.trim().ifBlank { "খরচ" }
+                    "$label ${formatAmountBengali(amt, currencyCode)}"
+                }
+                val countBn = toBengaliNumerals(items.size.toString())
+                "আরে বস, $firstTwo সহ মোট ${countBn}টি খরচ, সবমিলিয়ে $totalStr অ্যাড করে দিয়েছি!"
             }
-            val extra = if (items.size > 3) " সহ আরও ${toBengaliDigits((items.size - 3).toString())}টি খরচ" else ""
-            return "আরে বস, $shown$extra, মোট ${formatBengaliAmount(total)} $unit অ্যাড করে দিয়েছি!"
         }
 
         fun buildBudgetAddedMessage(
@@ -512,14 +523,20 @@ class BengaliVoiceAnnouncer(context: Context) {
             amount: Double,
             currencyCode: String
         ): String {
-            val label = if (budgetType == "monthly") {
-                "মাসিক বাজেট"
-            } else {
-                "${categoryNameBn?.takeIf { it.isNotBlank() } ?: "ক্যাটাগরি"} বাজেট"
+            val periodBn = when (budgetType.lowercase(Locale.US)) {
+                "daily" -> "দৈনিক"
+                "weekly" -> "সাপ্তাহিক"
+                "yearly" -> "বার্ষিক"
+                else -> "মাসিক"
             }
-            val amtText = formatBengaliAmount(amount)
-            val unit = currencyWordInBengali(currencyCode)
-            return "আরে বস, $label $amtText $unit অ্যাড করে দিয়েছি!"
+            val catPart = categoryNameBn?.takeIf { it.isNotBlank() }?.let { "$it " } ?: ""
+            val amountStr = formatAmountBengali(amount, currencyCode)
+            return "আরে বস, $periodBn ${catPart}বাজেট $amountStr অ্যাড করে দিয়েছি!"
+        }
+
+        fun buildCategoryAddedMessage(categoryNameBn: String): String {
+            val safeName = categoryNameBn.trim().ifBlank { "নতুন" }
+            return "আরে বস, নতুন ক্যাটাগরি $safeName অ্যাড করে দিয়েছি!"
         }
 
         fun buildRecurringAddedMessage(
@@ -527,15 +544,9 @@ class BengaliVoiceAnnouncer(context: Context) {
             amount: Double,
             currencyCode: String
         ): String {
-            val cleanTitle = title.trim().ifBlank { "নিয়মিত বিল" }
-            val amtText = formatBengaliAmount(amount)
-            val unit = currencyWordInBengali(currencyCode)
-            return "আরে বস, $cleanTitle বিল, $amtText $unit অ্যাড করে দিয়েছি!"
-        }
-
-        fun buildCategoryAddedMessage(nameBn: String): String {
-            val cleanName = nameBn.trim().ifBlank { "নতুন" }
-            return "আরে বস, $cleanName ক্যাটাগরি অ্যাড করে দিয়েছি!"
+            val safeTitle = title.trim().ifBlank { "নিয়মিত খরচ" }
+            val amountStr = formatAmountBengali(amount, currencyCode)
+            return "আরে বস, নিয়মিত খরচ $safeTitle, $amountStr অ্যাড করে দিয়েছি!"
         }
     }
 }

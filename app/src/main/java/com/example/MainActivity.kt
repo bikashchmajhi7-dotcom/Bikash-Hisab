@@ -351,7 +351,9 @@ fun MainAppContent(
                         onSendTestNotification = { viewModel.sendTestNotification() },
                         onOpenNotificationsCenter = { viewModel.showNotificationsDialog.value = true },
                         voiceFeedbackEnabled = settings.voiceFeedbackEnabled,
+                        aiVoiceName = settings.aiVoiceName,
                         onVoiceFeedbackEnabledChange = { viewModel.setVoiceFeedbackEnabled(it) },
+                        onAiVoiceNameChange = { viewModel.setAiVoiceName(it) },
                         onTestVoiceFeedback = { viewModel.testVoiceFeedback() }
                     )
                 }

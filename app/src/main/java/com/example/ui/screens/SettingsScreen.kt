@@ -87,6 +87,7 @@ import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
 import com.example.ui.viewmodel.AuthUiState
 import com.example.util.AppStrings
+import com.example.util.BengaliVoiceAnnouncer
 import com.example.util.NotificationHelper
 import com.google.firebase.auth.FirebaseUser
 import java.text.SimpleDateFormat
@@ -125,7 +126,9 @@ fun SettingsScreen(
     onSendTestNotification: () -> Unit = {},
     onOpenNotificationsCenter: () -> Unit = {},
     voiceFeedbackEnabled: Boolean = true,
+    aiVoiceName: String = BengaliVoiceAnnouncer.DEFAULT_VOICE_ID,
     onVoiceFeedbackEnabledChange: (Boolean) -> Unit = {},
+    onAiVoiceNameChange: (String) -> Unit = {},
     onTestVoiceFeedback: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -226,7 +229,7 @@ fun SettingsScreen(
             )
         }
 
-        // 0.7 Bengali Voice Confirmation Card (ChatGPT-style)
+        // 0.7 ChatGPT-Style Natural Bengali Voice Reply Card
         item {
             Card(
                 modifier = Modifier
@@ -240,7 +243,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -268,14 +271,14 @@ fun SettingsScreen(
                             }
                             Column {
                                 Text(
-                                    text = if (currentLanguage == "bn") "বাংলা ভয়েস কনফার্মেশন" else "Bengali Voice Reply",
+                                    text = if (currentLanguage == "bn") "বাংলা AI ভয়েস রিপ্লাই" else "Natural Bengali Voice Reply",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = textPrimary
                                 )
                                 Text(
                                     text = if (currentLanguage == "bn") "কিছু অ্যাড করলে বন্ধুর মতো মানুষের ভয়েসে বলে দিবে"
-                                    else "Friendly human-like Bengali voice when adding",
+                                    else "ChatGPT-style human Bengali voice when adding",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = textSecondary
                                 )
@@ -291,6 +294,41 @@ fun SettingsScreen(
                             ),
                             modifier = Modifier.testTag("settings_voice_feedback_switch")
                         )
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BengaliVoiceAnnouncer.SUPPORTED_VOICES.forEach { voiceOption ->
+                            val selected = aiVoiceName == voiceOption.id
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        when {
+                                            selected -> MintPrimary.copy(alpha = 0.16f)
+                                            isDarkMode -> Color(0xFF0F172A)
+                                            else -> Color(0xFFF1F5F9)
+                                        }
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selected) MintPrimary else cardBorder,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { onAiVoiceNameChange(voiceOption.id) }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    .testTag("voice_option_${voiceOption.id.lowercase()}")
+                            ) {
+                                Text(
+                                    text = if (currentLanguage == "bn") voiceOption.labelBn else voiceOption.labelEn,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MintPrimary else textSecondary
+                                )
+                            }
+                        }
                     }
 
                     OutlinedButton(
@@ -310,7 +348,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (currentLanguage == "bn") "ভয়েস টেস্ট করুন" else "Test Bengali Voice",
+                            text = if (currentLanguage == "bn") "বন্ধু ভয়েস টেস্ট করুন" else "Test Friendly Bengali Voice",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MintPrimary

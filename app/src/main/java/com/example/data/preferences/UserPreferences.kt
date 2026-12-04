@@ -17,7 +17,8 @@ data class AppSettings(
     val dailyReminderEnabled: Boolean = false,
     val reminderHour: Int = 21,
     val reminderMinute: Int = 0,
-    val voiceFeedbackEnabled: Boolean = true
+    val voiceFeedbackEnabled: Boolean = true,
+    val aiVoiceName: String = "Achird"
 )
 
 class UserPreferences(context: Context) {
@@ -38,7 +39,8 @@ class UserPreferences(context: Context) {
             dailyReminderEnabled = prefs.getBoolean("daily_reminder_enabled", false),
             reminderHour = prefs.getInt("reminder_hour", 21),
             reminderMinute = prefs.getInt("reminder_minute", 0),
-            voiceFeedbackEnabled = prefs.getBoolean("voice_feedback_enabled", true)
+            voiceFeedbackEnabled = prefs.getBoolean("voice_feedback_enabled", true),
+            aiVoiceName = prefs.getString("ai_voice_name", "Achird") ?: "Achird"
         )
     }
 
@@ -89,5 +91,10 @@ class UserPreferences(context: Context) {
     fun updateVoiceFeedbackEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("voice_feedback_enabled", enabled).apply()
         _settings.value = _settings.value.copy(voiceFeedbackEnabled = enabled)
+    }
+
+    fun updateAiVoiceName(voiceName: String) {
+        prefs.edit().putString("ai_voice_name", voiceName).apply()
+        _settings.value = _settings.value.copy(aiVoiceName = voiceName)
     }
 }
