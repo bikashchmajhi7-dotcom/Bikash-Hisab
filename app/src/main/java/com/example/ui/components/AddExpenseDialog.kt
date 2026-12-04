@@ -2,6 +2,9 @@ package com.example.ui.components
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,16 +20,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Flight
@@ -35,10 +42,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
@@ -48,11 +57,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,13 +73,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -79,9 +93,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ExpenseEntity
-import com.example.util.AppFormatters
+import com.example.data.remote.ParsedExpenseItem
+import com.example.util.ReceiptImageHelper
+import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -112,6 +130,9 @@ fun AddExpenseDialog(
     language: String,
     editingExpense: ExpenseEntity?,
     onOpenAddCategory: (() -> Unit)? = null,
+    onOpenAiVoice: (() -> Unit)? = null,
+    onAiScanReceipt: (suspend (String) -> Result<ParsedExpenseItem>)? = null,
+    onViewPhoto: ((String) -> Unit)? = null,
     onSave: (
         amount: Double,
         categoryId: String,
@@ -121,12 +142,15 @@ fun AddExpenseDialog(
         expenseTime: String,
         paymentMethod: String,
         notes: String?,
+        photoPath: String?,
         existingId: Long?
     ) -> Unit
 ) {
     if (!isOpen) return
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isBn = language == "bn"
 
     var amountText by remember { mutableStateOf("") }
     var descriptionText by remember { mutableStateOf("") }
@@ -137,6 +161,10 @@ fun AddExpenseDialog(
     var displayDateText by remember { mutableStateOf(getTodayDisplayDate()) }
     var displayTimeText by remember { mutableStateOf(getCurrentDisplayTime()) }
     var notesText by remember { mutableStateOf("") }
+    var photoPath by remember { mutableStateOf<String?>(null) }
+    var isCopyingPhoto by remember { mutableStateOf(false) }
+    var isScanningReceipt by remember { mutableStateOf(false) }
+    var photoStatusMessage by remember { mutableStateOf<String?>(null) }
     var errorText by remember { mutableStateOf("") }
 
     // Dropdown / Custom Dialog states
@@ -145,6 +173,25 @@ fun AddExpenseDialog(
     var customSubcategoryInput by remember { mutableStateOf("") }
     var showQuickCategoryDialog by remember { mutableStateOf(false) }
     var quickCategoryNameInput by remember { mutableStateOf("") }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isCopyingPhoto = true
+                photoStatusMessage = null
+                val savedPath = ReceiptImageHelper.copyImageToAppStorage(context, uri)
+                isCopyingPhoto = false
+                if (savedPath != null) {
+                    photoPath = savedPath
+                    photoStatusMessage = if (isBn) "ছবি যুক্ত হয়েছে" else "Photo attached"
+                } else {
+                    photoStatusMessage = if (isBn) "ছবি লোড করা যায়নি" else "Failed to attach photo"
+                }
+            }
+        }
+    }
 
     val activeCategories = remember(categories) { categories.filter { !it.isArchived } }
 
@@ -177,6 +224,7 @@ fun AddExpenseDialog(
             displayDateText = toDisplayDate(editingExpense.expenseDate)
             displayTimeText = editingExpense.expenseTime.ifBlank { getCurrentDisplayTime() }
             notesText = editingExpense.notes ?: ""
+            photoPath = editingExpense.photoPath
         } else {
             amountText = ""
             descriptionText = ""
@@ -186,7 +234,9 @@ fun AddExpenseDialog(
             displayDateText = getTodayDisplayDate()
             displayTimeText = getCurrentDisplayTime()
             notesText = ""
+            photoPath = null
         }
+        photoStatusMessage = null
         categoryFilterText = ""
         errorText = ""
     }
@@ -270,16 +320,54 @@ fun AddExpenseDialog(
                         }
                     }
 
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("close_expense_dialog_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = TextMuted,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        if (onOpenAiVoice != null && editingExpense == null) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(MintGreen, Color(0xFF06B6D4))
+                                        )
+                                    )
+                                    .clickable {
+                                        onClose()
+                                        onOpenAiVoice()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    .testTag("add_expense_ai_voice_btn"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Mic,
+                                    contentDescription = "AI Voice Entry",
+                                    tint = Color(0xFF062322),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "AI",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color(0xFF062322)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("close_expense_dialog_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = TextMuted,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
 
@@ -925,6 +1013,234 @@ fun AddExpenseDialog(
                     )
                 }
 
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // ==========================================
+                // 9.5 RECEIPT / PHOTO ATTACHMENT
+                // ==========================================
+                Text(
+                    text = if (isBn) "রসিদ / ফটো (ঐচ্ছিক)" else "RECEIPT / PHOTO (OPTIONAL)",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextMuted,
+                    letterSpacing = 0.5.sp
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                if (photoPath == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(InputBg)
+                            .border(1.dp, PillBorder, RoundedCornerShape(12.dp))
+                            .clickable(enabled = !isCopyingPhoto) {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                            .padding(horizontal = 14.dp, vertical = 14.dp)
+                            .testTag("upload_expense_photo_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isCopyingPhoto) {
+                            CircularProgressIndicator(
+                                color = MintGreen,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MintBadgeBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AddPhotoAlternate,
+                                        contentDescription = "Upload Photo",
+                                        tint = MintGreen,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = if (isBn) "ফটো / রসিদ আপলোড করুন" else "Upload Receipt or Photo",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextWhite
+                                    )
+                                    Text(
+                                        text = if (isBn) "গ্যালারি থেকে বিল বা খরচের ছবি সিলেক্ট করুন"
+                                        else "Tap to attach bill or expense photo from gallery",
+                                        fontSize = 11.sp,
+                                        color = TextPlaceholder
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(ItemCardBg)
+                            .border(1.dp, MintGreen.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AsyncImage(
+                                model = File(photoPath!!),
+                                contentDescription = "Receipt Thumbnail",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, DialogCardBorder, RoundedCornerShape(10.dp))
+                                    .clickable { onViewPhoto?.invoke(photoPath!!) }
+                                    .testTag("expense_photo_thumbnail")
+                            )
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isBn) "ফটো যুক্ত হয়েছে" else "Receipt Photo Attached",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextWhite
+                                )
+                                Text(
+                                    text = if (isBn) "বড় করে দেখতে ছবির ওপর চাপুন" else "Tap thumbnail to view full size",
+                                    fontSize = 11.sp,
+                                    color = TextMuted
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PhotoCamera,
+                                    contentDescription = "Change Photo",
+                                    tint = MintGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    photoPath = null
+                                    photoStatusMessage = null
+                                },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .testTag("remove_expense_photo_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Remove Photo",
+                                    tint = AsteriskRed,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        if (onAiScanReceipt != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    val path = photoPath ?: return@OutlinedButton
+                                    scope.launch {
+                                        isScanningReceipt = true
+                                        photoStatusMessage = null
+                                        val res = onAiScanReceipt(path)
+                                        isScanningReceipt = false
+                                        res.fold(
+                                            onSuccess = { parsed ->
+                                                amountText = if (parsed.amount % 1.0 == 0.0) {
+                                                    parsed.amount.toInt().toString()
+                                                } else {
+                                                    parsed.amount.toString()
+                                                }
+                                                descriptionText = parsed.description
+                                                selectedCategoryId = parsed.categoryId
+                                                selectedSubcategory = parsed.subcategory
+                                                selectedPaymentMethod = parsed.paymentMethod
+                                                if (!parsed.notes.isNullOrBlank()) {
+                                                    notesText = parsed.notes
+                                                }
+                                                photoStatusMessage = if (isBn) "AI রসিদ থেকে তথ্য পূরণ করেছে" else "Auto-filled from receipt via AI"
+                                            },
+                                            onFailure = { err ->
+                                                photoStatusMessage = err.localizedMessage ?: "Receipt scan failed"
+                                            }
+                                        )
+                                    }
+                                },
+                                enabled = !isScanningReceipt,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .testTag("ai_scan_receipt_button")
+                            ) {
+                                if (isScanningReceipt) {
+                                    CircularProgressIndicator(
+                                        color = MintGreen,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isBn) "AI রসিদ পড়ছে..." else "Scanning receipt...",
+                                        fontSize = 12.sp,
+                                        color = MintGreen,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MintGreen,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isBn) "AI দিয়ে রসিদ স্ক্যান করুন" else "AI Auto-Fill from Photo",
+                                        fontSize = 12.sp,
+                                        color = MintGreen,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (photoStatusMessage != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = photoStatusMessage!!,
+                        fontSize = 11.5.sp,
+                        color = MintGreen
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // ==========================================
@@ -975,6 +1291,7 @@ fun AddExpenseDialog(
                                 displayTimeText,
                                 selectedPaymentMethod,
                                 notesText.ifBlank { null },
+                                photoPath,
                                 editingExpense?.id
                             )
                             onClose()

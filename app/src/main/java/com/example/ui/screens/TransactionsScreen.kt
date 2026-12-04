@@ -43,9 +43,11 @@ import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
@@ -110,6 +112,8 @@ fun TransactionsScreen(
     onDuplicateExpense: (ExpenseEntity) -> Unit,
     onDeleteExpense: (ExpenseEntity) -> Unit,
     onOpenAddExpense: () -> Unit,
+    onOpenAiVoice: () -> Unit = {},
+    onViewPhoto: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -340,32 +344,65 @@ fun TransactionsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Action buttons Row 2: [ + Add Expense ] (Solid mint green pill)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0xFF00D09C))
-                            .clickable { onOpenAddExpense() }
-                            .padding(horizontal = 20.dp, vertical = 10.dp)
-                            .testTag("hero_add_expense_button"),
-                        contentAlignment = Alignment.Center
+                    // Action buttons Row 2: [ + Add Expense ] [ AI Voice ]
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color(0xFF00D09C))
+                                .clickable { onOpenAddExpense() }
+                                .padding(horizontal = 20.dp, vertical = 10.dp)
+                                .testTag("hero_add_expense_button"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = null,
-                                tint = Color(0xFF060D17),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Add Expense",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF060D17)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = Color(0xFF060D17),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Add Expense",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF060D17)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color(0xFF06B6D4))
+                                .clickable { onOpenAiVoice() }
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .testTag("transactions_ai_voice_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Mic,
+                                    contentDescription = "AI Voice Expense",
+                                    tint = Color(0xFF060D17),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = "AI Voice",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF060D17)
+                                )
+                            }
                         }
                     }
                 }
@@ -639,7 +676,8 @@ fun TransactionsScreen(
                             Toast.makeText(context, "Expense duplicated", Toast.LENGTH_SHORT).show()
                         },
                         onEdit = { onEditExpense(exp) },
-                        onDelete = { onDeleteExpense(exp) }
+                        onDelete = { onDeleteExpense(exp) },
+                        onViewPhoto = onViewPhoto
                     )
                 }
             }
@@ -659,7 +697,8 @@ fun TransactionsScreen(
                         Toast.makeText(context, "Expense duplicated", Toast.LENGTH_SHORT).show()
                     },
                     onEdit = { onEditExpense(exp) },
-                    onDelete = { onDeleteExpense(exp) }
+                    onDelete = { onDeleteExpense(exp) },
+                    onViewPhoto = onViewPhoto
                 )
             }
         }
@@ -791,7 +830,8 @@ fun ScreenshotExpenseCardItem(
     onDuplicate: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onPaymentFilter: (String) -> Unit = {}
+    onPaymentFilter: (String) -> Unit = {},
+    onViewPhoto: (String) -> Unit = {}
 ) {
     val cat = categoryMap[exp.categoryId]
     val catName = cat?.name ?: "Other Expenses"
@@ -914,6 +954,27 @@ fun ScreenshotExpenseCardItem(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // Photo Receipt Pill if attached
+                    if (!exp.photoPath.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF062A24))
+                                .border(BorderStroke(1.dp, MintPrimary.copy(alpha = 0.5f)), RoundedCornerShape(6.dp))
+                                .clickable { onViewPhoto(exp.photoPath) }
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                .testTag("photo_pill_${exp.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Photo,
+                                contentDescription = "View Receipt Photo",
+                                tint = MintPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
                     // Payment Method Pill (Tap to filter by this method)
                     Box(
                         modifier = Modifier

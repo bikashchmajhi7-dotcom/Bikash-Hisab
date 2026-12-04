@@ -5,6 +5,7 @@ import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryDefaults
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ExpenseEntity
+import com.example.data.local.NotificationEntity
 import com.example.data.local.RecurringEntity
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
@@ -16,11 +17,14 @@ class ExpenseRepository(private val database: AppDatabase) {
     private val categoryDao = database.categoryDao()
     private val budgetDao = database.budgetDao()
     private val recurringDao = database.recurringDao()
+    private val notificationDao = database.notificationDao()
 
     val allExpenses: Flow<List<ExpenseEntity>> = expenseDao.getAllExpenses()
     val allCategories: Flow<List<CategoryEntity>> = categoryDao.getAllCategories()
     val allBudgets: Flow<List<BudgetEntity>> = budgetDao.getAllBudgets()
     val allRecurring: Flow<List<RecurringEntity>> = recurringDao.getAllRecurring()
+    val allNotifications: Flow<List<NotificationEntity>> = notificationDao.getAllNotifications()
+    val unreadNotificationCount: Flow<Int> = notificationDao.getUnreadCount()
 
     suspend fun insertExpense(expense: ExpenseEntity): Long = expenseDao.insertExpense(expense)
 
@@ -84,7 +88,36 @@ class ExpenseRepository(private val database: AppDatabase) {
         expenseDao.clearAllExpenses()
         budgetDao.clearAll()
         recurringDao.clearAll()
+        notificationDao.clearAll()
     }
+
+    suspend fun insertNotificationIfNew(
+        title: String,
+        message: String,
+        type: String,
+        dedupeKey: String? = null
+    ): Boolean {
+        if (dedupeKey != null && notificationDao.existsByDedupeKey(dedupeKey)) {
+            return false
+        }
+        notificationDao.insertNotification(
+            NotificationEntity(
+                title = title,
+                message = message,
+                type = type,
+                dedupeKey = dedupeKey
+            )
+        )
+        return true
+    }
+
+    suspend fun markNotificationRead(id: Long) = notificationDao.markRead(id)
+
+    suspend fun markAllNotificationsRead() = notificationDao.markAllRead()
+
+    suspend fun deleteNotificationById(id: Long) = notificationDao.deleteById(id)
+
+    suspend fun clearAllNotifications() = notificationDao.clearAll()
 
     suspend fun restoreFromCloudBackup(expenses: List<ExpenseEntity>, budgets: List<BudgetEntity>) {
         if (categoryDao.getCount() == 0) {

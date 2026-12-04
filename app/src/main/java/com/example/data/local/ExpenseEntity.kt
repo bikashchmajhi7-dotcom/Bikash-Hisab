@@ -16,5 +16,6 @@ data class ExpenseEntity(
     val expenseTime: String = "12:00", // HH:mm
     val paymentMethod: String = "Cash", // Cash, bKash/UPI, Debit Card, Credit Card, Bank Transfer, Other
     val notes: String? = null,
+    val photoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )

@@ -35,8 +35,10 @@ import androidx.compose.material.icons.filled.LocalAtm
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
@@ -106,6 +108,8 @@ fun DashboardScreen(
     onDuplicateExpense: (ExpenseEntity) -> Unit,
     onDeleteExpense: (ExpenseEntity) -> Unit,
     onNavigateToTab: (String) -> Unit,
+    onOpenAiVoice: () -> Unit = {},
+    onViewPhoto: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var periodMenuExpanded by remember { mutableStateOf(false) }
@@ -387,10 +391,10 @@ fun DashboardScreen(
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        // Action Buttons: ⊕ Record Expense & Full Report ➔
+                        // Action Buttons: ⊕ Record Expense, AI Voice & Full Report ➔
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = onOpenAddExpense,
@@ -400,13 +404,13 @@ fun DashboardScreen(
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
-                                    .weight(1.2f)
+                                    .weight(1.15f)
                                     .height(44.dp)
                                     .testTag("hero_record_expense_btn")
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
@@ -415,9 +419,40 @@ fun DashboardScreen(
                                         tint = Color(0xFF062322)
                                     )
                                     Text(
-                                        text = "Record Expense",
+                                        text = "Record",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
+                                        color = Color(0xFF062322)
+                                    )
+                                }
+                            }
+
+                            Button(
+                                onClick = onOpenAiVoice,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF06B6D4),
+                                    contentColor = Color(0xFF062322)
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1.05f)
+                                    .height(44.dp)
+                                    .testTag("hero_ai_voice_btn")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = "AI Voice Expense",
+                                        modifier = Modifier.size(15.dp),
+                                        tint = Color(0xFF062322)
+                                    )
+                                    Text(
+                                        text = "AI Voice",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
                                         color = Color(0xFF062322)
                                     )
                                 }
@@ -431,24 +466,24 @@ fun DashboardScreen(
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(0.95f)
                                     .height(44.dp)
                                     .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Full Report",
+                                        text = "Report",
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.5.sp,
                                         color = textPrimary
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                         contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
+                                        modifier = Modifier.size(13.dp),
                                         tint = textPrimary
                                     )
                                 }
@@ -1251,6 +1286,22 @@ fun DashboardScreen(
                                                     fontSize = 9.sp,
                                                     color = textSecondary
                                                 )
+                                            }
+                                            if (!exp.photoPath.isNullOrBlank()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(MintBadgeBg)
+                                                        .clickable { onViewPhoto(exp.photoPath) }
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Photo,
+                                                        contentDescription = "Receipt Photo",
+                                                        tint = MintPrimary,
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }

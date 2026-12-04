@@ -9,7 +9,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -17,14 +16,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.remote.configureAppCheck
 import com.example.ui.components.AddBudgetDialog
 import com.example.ui.components.AddCategoryDialog
 import com.example.ui.components.AddExpenseDialog
 import com.example.ui.components.AddRecurringDialog
+import com.example.ui.components.AiVoiceExpenseDialog
 import com.example.ui.components.AppBottomNav
 import com.example.ui.components.AppHeader
 import com.example.ui.components.DeleteConfirmDialog
 import com.example.ui.components.InstallGuideDialog
+import com.example.ui.components.NotificationsDialog
+import com.example.ui.components.PhotoPreviewDialog
 import com.example.ui.screens.BudgetScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.DashboardScreen
@@ -35,12 +38,16 @@ import com.example.ui.screens.TransactionsScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.ExpenseViewModel
 import com.example.util.AppStrings
+import com.example.util.NotificationHelper
 
 class MainActivity : ComponentActivity() {
     private val viewModel: ExpenseViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Configure App Check with launch intent before rendering UI or creating ViewModel
+        configureAppCheck(this, intent)
+        NotificationHelper.ensureNotificationChannels(this)
         enableEdgeToEdge()
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -69,9 +76,12 @@ fun MainAppContent(
     val categories by viewModel.allCategories.collectAsStateWithLifecycle()
     val budgets by viewModel.allBudgets.collectAsStateWithLifecycle()
     val recurring by viewModel.allRecurring.collectAsStateWithLifecycle()
+    val notifications by viewModel.allNotifications.collectAsStateWithLifecycle()
+    val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val authUser by viewModel.authUser.collectAsStateWithLifecycle()
     val authUiState by viewModel.authUiState.collectAsStateWithLifecycle()
+    val aiVoiceUiState by viewModel.aiVoiceUiState.collectAsStateWithLifecycle()
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val dateRangeMode by viewModel.dateRangeMode.collectAsStateWithLifecycle()
@@ -90,6 +100,9 @@ fun MainAppContent(
     val editingRecurring by viewModel.editingRecurring.collectAsStateWithLifecycle()
     val deleteConfirmExpense by viewModel.showDeleteConfirm.collectAsStateWithLifecycle()
     val showInstallDialog by viewModel.showInstallDialog.collectAsStateWithLifecycle()
+    val showAiVoiceDialog by viewModel.showAiVoiceDialog.collectAsStateWithLifecycle()
+    val showNotificationsDialog by viewModel.showNotificationsDialog.collectAsStateWithLifecycle()
+    val previewPhotoPath by viewModel.previewPhotoPath.collectAsStateWithLifecycle()
 
     // Back handling: If on secondary tab, back button returns to dashboard
     BackHandler(enabled = currentTab != "dashboard") {
@@ -102,7 +115,10 @@ fun MainAppContent(
             if (currentTab != "categories" && currentTab != "budgets") {
                 AppHeader(
                     title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
-                    isDarkMode = isDark
+                    isDarkMode = isDark,
+                    unreadNotificationCount = unreadNotificationCount,
+                    onAiVoiceClick = { viewModel.openAiVoiceDialog() },
+                    onNotificationClick = { viewModel.showNotificationsDialog.value = true }
                 )
             }
         },
@@ -151,6 +167,12 @@ fun MainAppContent(
                         },
                         onNavigateToTab = { tab ->
                             viewModel.setTab(tab)
+                        },
+                        onOpenAiVoice = {
+                            viewModel.openAiVoiceDialog()
+                        },
+                        onViewPhoto = { path ->
+                            viewModel.previewPhotoPath.value = path
                         }
                     )
                 }
@@ -182,6 +204,12 @@ fun MainAppContent(
                         onOpenAddExpense = {
                             viewModel.editingExpense.value = null
                             viewModel.showExpenseDialog.value = true
+                        },
+                        onOpenAiVoice = {
+                            viewModel.openAiVoiceDialog()
+                        },
+                        onViewPhoto = { path ->
+                            viewModel.previewPhotoPath.value = path
                         }
                     )
                 }
@@ -299,7 +327,19 @@ fun MainAppContent(
                         },
                         onWipeAllData = {
                             viewModel.wipeAllData()
-                        }
+                        },
+                        notificationsEnabled = settings.notificationsEnabled,
+                        budgetAlertsEnabled = settings.budgetAlertsEnabled,
+                        dailyReminderEnabled = settings.dailyReminderEnabled,
+                        reminderHour = settings.reminderHour,
+                        reminderMinute = settings.reminderMinute,
+                        onNotificationsEnabledChange = { viewModel.setNotificationsEnabled(it) },
+                        onBudgetAlertsEnabledChange = { viewModel.setBudgetAlertsEnabled(it) },
+                        onDailyReminderChange = { enabled, hour, minute ->
+                            viewModel.setDailyReminder(enabled, hour, minute)
+                        },
+                        onSendTestNotification = { viewModel.sendTestNotification() },
+                        onOpenNotificationsCenter = { viewModel.showNotificationsDialog.value = true }
                     )
                 }
             }
@@ -321,12 +361,70 @@ fun MainAppContent(
             viewModel.editingCategory.value = null
             viewModel.showCategoryDialog.value = true
         },
-        onSave = { amount, categoryId, subcategoryId, description, expenseDate, expenseTime, paymentMethod, notes, existingId ->
+        onOpenAiVoice = {
+            viewModel.openAiVoiceDialog()
+        },
+        onAiScanReceipt = { path ->
+            viewModel.scanReceiptPhoto(path)
+        },
+        onViewPhoto = { path ->
+            viewModel.previewPhotoPath.value = path
+        },
+        onSave = { amount, categoryId, subcategoryId, description, expenseDate, expenseTime, paymentMethod, notes, photoPath, existingId ->
             viewModel.saveExpense(
                 amount, categoryId, subcategoryId, description,
-                expenseDate, expenseTime, paymentMethod, notes, existingId
+                expenseDate, expenseTime, paymentMethod, notes, photoPath, existingId
             )
         }
+    )
+
+    AiVoiceExpenseDialog(
+        isOpen = showAiVoiceDialog,
+        uiState = aiVoiceUiState,
+        categories = categories,
+        currencySymbol = settings.currencySymbol,
+        language = settings.language,
+        onClose = {
+            viewModel.showAiVoiceDialog.value = false
+            viewModel.resetAiVoiceState()
+        },
+        onSubmitAudio = { bytes ->
+            viewModel.processAiVoiceAudio(bytes)
+        },
+        onSubmitText = { text ->
+            viewModel.processAiVoiceText(text)
+        },
+        onUndoExpense = { id ->
+            viewModel.deleteExpense(id)
+        },
+        onEditExpense = { exp ->
+            viewModel.showAiVoiceDialog.value = false
+            viewModel.resetAiVoiceState()
+            viewModel.editingExpense.value = exp
+            viewModel.showExpenseDialog.value = true
+        },
+        onResetState = {
+            viewModel.resetAiVoiceState()
+        }
+    )
+
+    NotificationsDialog(
+        isOpen = showNotificationsDialog,
+        notifications = notifications,
+        language = settings.language,
+        onClose = { viewModel.showNotificationsDialog.value = false },
+        onMarkRead = { id -> viewModel.markNotificationRead(id) },
+        onMarkAllRead = { viewModel.markAllNotificationsRead() },
+        onDeleteNotification = { id -> viewModel.deleteNotification(id) },
+        onClearAll = { viewModel.clearAllNotifications() },
+        onSendTestNotification = { viewModel.sendTestNotification() },
+        onOpenSettings = { viewModel.setTab("settings") },
+        onOpenBudgets = { viewModel.setTab("budgets") }
+    )
+
+    PhotoPreviewDialog(
+        photoPath = previewPhotoPath,
+        onDismiss = { viewModel.previewPhotoPath.value = null }
     )
 
     AddCategoryDialog(

@@ -6,13 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +43,8 @@ import com.example.ui.theme.Slate400
 fun AppHeader(
     title: String,
     isDarkMode: Boolean,
+    unreadNotificationCount: Int = 0,
+    onAiVoiceClick: (() -> Unit)? = null,
     onNotificationClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -88,32 +95,75 @@ fun AppHeader(
                 )
             }
 
-            // Right: Notification Bell in top right corner with Red Badge Dot
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(buttonBg)
-                    .border(1.dp, buttonBorder, RoundedCornerShape(10.dp))
-                    .clickable { onNotificationClick() }
-                    .testTag("header_notifications_btn"),
-                contentAlignment = Alignment.Center
+            // Right: AI Voice Pill + Notification Bell with live unread badge
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = "Notifications",
-                        tint = bellTint,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    // Red Notification Dot
-                    Box(
+                if (onAiVoiceClick != null) {
+                    Row(
                         modifier = Modifier
-                            .size(7.dp)
-                            .align(Alignment.TopEnd)
-                            .clip(CircleShape)
-                            .background(RoseExpense)
-                    )
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(MintPrimary, Color(0xFF06B6D4))
+                                )
+                            )
+                            .clickable { onAiVoiceClick() }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("header_ai_voice_btn"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "AI Voice Expense",
+                            tint = Color(0xFF062322),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = null,
+                            tint = Color(0xFF062322),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "AI",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFF062322)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(buttonBg)
+                        .border(1.dp, buttonBorder, RoundedCornerShape(10.dp))
+                        .clickable { onNotificationClick() }
+                        .testTag("header_notifications_btn"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Notifications",
+                            tint = if (unreadNotificationCount > 0) MintPrimary else bellTint,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        if (unreadNotificationCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .align(Alignment.TopEnd)
+                                    .clip(CircleShape)
+                                    .background(RoseExpense)
+                            )
+                        }
+                    }
                 }
             }
         }

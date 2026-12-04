@@ -11,7 +11,12 @@ data class AppSettings(
     val currencySymbol: String = "₹",
     val language: String = "en", // default English, configurable in Settings
     val isDarkMode: Boolean = true,
-    val isSystemTheme: Boolean = false
+    val isSystemTheme: Boolean = false,
+    val notificationsEnabled: Boolean = true,
+    val budgetAlertsEnabled: Boolean = true,
+    val dailyReminderEnabled: Boolean = false,
+    val reminderHour: Int = 21,
+    val reminderMinute: Int = 0
 )
 
 class UserPreferences(context: Context) {
@@ -26,7 +31,12 @@ class UserPreferences(context: Context) {
             currencySymbol = prefs.getString("currency_symbol", "₹") ?: "₹",
             language = prefs.getString("app_language", "en") ?: "en",
             isDarkMode = prefs.getBoolean("is_dark_mode", true),
-            isSystemTheme = prefs.getBoolean("is_system_theme", false)
+            isSystemTheme = prefs.getBoolean("is_system_theme", false),
+            notificationsEnabled = prefs.getBoolean("notifications_enabled", true),
+            budgetAlertsEnabled = prefs.getBoolean("budget_alerts_enabled", true),
+            dailyReminderEnabled = prefs.getBoolean("daily_reminder_enabled", false),
+            reminderHour = prefs.getInt("reminder_hour", 21),
+            reminderMinute = prefs.getInt("reminder_minute", 0)
         )
     }
 
@@ -49,5 +59,28 @@ class UserPreferences(context: Context) {
         val nextDark = !_settings.value.isDarkMode
         prefs.edit().putBoolean("is_dark_mode", nextDark).putBoolean("is_system_theme", false).apply()
         _settings.value = _settings.value.copy(isDarkMode = nextDark, isSystemTheme = false)
+    }
+
+    fun updateNotificationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("notifications_enabled", enabled).apply()
+        _settings.value = _settings.value.copy(notificationsEnabled = enabled)
+    }
+
+    fun updateBudgetAlertsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("budget_alerts_enabled", enabled).apply()
+        _settings.value = _settings.value.copy(budgetAlertsEnabled = enabled)
+    }
+
+    fun updateDailyReminder(enabled: Boolean, hour: Int = _settings.value.reminderHour, minute: Int = _settings.value.reminderMinute) {
+        prefs.edit()
+            .putBoolean("daily_reminder_enabled", enabled)
+            .putInt("reminder_hour", hour)
+            .putInt("reminder_minute", minute)
+            .apply()
+        _settings.value = _settings.value.copy(
+            dailyReminderEnabled = enabled,
+            reminderHour = hour,
+            reminderMinute = minute
+        )
     }
 }

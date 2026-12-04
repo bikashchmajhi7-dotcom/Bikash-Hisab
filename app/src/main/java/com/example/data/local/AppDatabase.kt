@@ -10,9 +10,10 @@ import androidx.room.RoomDatabase
         ExpenseEntity::class,
         CategoryEntity::class,
         BudgetEntity::class,
-        RecurringEntity::class
+        RecurringEntity::class,
+        NotificationEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -20,6 +21,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun budgetDao(): BudgetDao
     abstract fun recurringDao(): RecurringDao
+    abstract fun notificationDao(): NotificationDao
 
     companion object {
         @Volatile
