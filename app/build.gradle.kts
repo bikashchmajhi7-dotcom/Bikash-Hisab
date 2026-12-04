@@ -138,3 +138,36 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+abstract class SyncBikashApksTask : org.gradle.api.DefaultTask() {
+  @get:org.gradle.api.tasks.InputFile
+  @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.NONE)
+  abstract val sourceApk: org.gradle.api.file.RegularFileProperty
+
+  @get:org.gradle.api.tasks.OutputFile
+  abstract val debugApkOut: org.gradle.api.file.RegularFileProperty
+
+  @get:org.gradle.api.tasks.OutputFile
+  abstract val namedApkOut: org.gradle.api.file.RegularFileProperty
+
+  @org.gradle.api.tasks.TaskAction
+  fun sync() {
+    val src = sourceApk.get().asFile
+    if (!src.exists()) return
+    listOf(debugApkOut.get().asFile, namedApkOut.get().asFile).forEach { target ->
+      target.parentFile?.mkdirs()
+      src.copyTo(target, overwrite = true)
+    }
+  }
+}
+
+val syncBikashApks = tasks.register<SyncBikashApksTask>("syncBikashApks") {
+  sourceApk.set(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+  debugApkOut.set(rootProject.layout.projectDirectory.file("Bikash/app-debug.apk"))
+  namedApkOut.set(rootProject.layout.projectDirectory.file("Bikash/BikashHisab.apk"))
+}
+
+tasks.matching { it.name == "packageDebug" || it.name == "assembleDebug" }.configureEach {
+  finalizedBy(syncBikashApks)
+}
+
