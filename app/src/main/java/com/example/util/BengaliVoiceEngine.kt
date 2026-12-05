@@ -483,11 +483,7 @@ class BengaliVoiceEngine(context: Context) {
     ): SynthesizedAudio? = withContext(Dispatchers.IO) {
         val aiStudioUrl = "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_TTS_MODEL:generateContent"
         val vertexExpressUrl = "https://aiplatform.googleapis.com/v1/publishers/google/models/$GEMINI_TTS_MODEL:generateContent"
-        val endpoints = if (apiKey.startsWith("AQ.")) {
-            listOf(vertexExpressUrl, aiStudioUrl)
-        } else {
-            listOf(aiStudioUrl, vertexExpressUrl)
-        }
+        val endpoints = listOf(aiStudioUrl, vertexExpressUrl)
 
         val prompt = buildTtsDirectorPrompt(voice, styleHint, spokenText)
         val body = JSONObject().apply {
@@ -530,7 +526,7 @@ class BengaliVoiceEngine(context: Context) {
                     readTimeout = 11_000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    setRequestProperty("x-goog-api-key", apiKey)
+                    setRequestProperty("X-goog-api-key", apiKey)
                 }
 
                 OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }

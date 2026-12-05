@@ -418,31 +418,32 @@ class AiFriendService {
         return false
     }
 
-    private fun buildManualRestEndpoints(apiKey: String, model: String): List<String> {
+    private fun buildManualRestEndpoints(model: String): List<String> {
         val aiStudioUrl = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val vertexExpressUrl = "https://aiplatform.googleapis.com/v1/publishers/google/models/$model:generateContent"
-        return if (apiKey.startsWith("AQ.")) {
-            listOf(vertexExpressUrl, aiStudioUrl)
-        } else {
-            listOf(aiStudioUrl, vertexExpressUrl)
-        }
+        return listOf(aiStudioUrl, vertexExpressUrl)
     }
 
     private suspend fun verifyManualApiKeyRest(apiKey: String): Result<String> = withContext(Dispatchers.IO) {
-        val models = listOf("gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash")
+        val models = listOf(
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+            "gemini-3-flash-preview",
+            "gemini-3.1-flash-lite-preview"
+        )
         var lastErr: Exception? = null
         var authErr: Exception? = null
         for (model in models) {
-            for (endpointUrl in buildManualRestEndpoints(apiKey, model)) {
+            for (endpointUrl in buildManualRestEndpoints(model)) {
                 try {
                     val url = URL(endpointUrl)
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 10_000
-                        readTimeout = 12_000
+                        readTimeout = 15_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                        setRequestProperty("x-goog-api-key", apiKey)
+                        setRequestProperty("X-goog-api-key", apiKey)
                     }
                     val payload = JSONObject().apply {
                         put(
@@ -452,14 +453,10 @@ class AiFriendService {
                                     put("role", "user")
                                     put(
                                         "parts",
-                                        JSONArray().put(JSONObject().put("text", "Reply OK"))
+                                        JSONArray().put(JSONObject().put("text", "Reply with OK"))
                                     )
                                 }
                             )
-                        )
-                        put(
-                            "generationConfig",
-                            JSONObject().put("maxOutputTokens", 128)
                         )
                     }
                     OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
@@ -467,7 +464,7 @@ class AiFriendService {
                     val body = readStream(if (code in 200..299) conn.inputStream else conn.errorStream)
                     conn.disconnect()
                     if (code in 200..299 && body.isNotBlank()) {
-                        val providerLabel = if ("aiplatform.googleapis.com" in endpointUrl) "Vertex AI" else "Google AI"
+                        val providerLabel = if ("aiplatform.googleapis.com" in endpointUrl) "Vertex AI" else "AI Studio"
                         return@withContext Result.success("$providerLabel ($model)")
                     }
                     val errMsg = extractRestErrorMessage(body) ?: "HTTP $code"
@@ -490,11 +487,16 @@ class AiFriendService {
         apiKey: String,
         contextPrompt: String
     ): Result<AiFriendResponse> = withContext(Dispatchers.IO) {
-        val models = listOf("gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-3.8-flash")
+        val models = listOf(
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+            "gemini-3-flash-preview",
+            "gemini-3.1-flash-lite-preview"
+        )
         var lastError: Exception? = null
         var authError: Exception? = null
         for (model in models) {
-            for (endpointUrl in buildManualRestEndpoints(apiKey, model)) {
+            for (endpointUrl in buildManualRestEndpoints(model)) {
                 try {
                     val url = URL(endpointUrl)
                     val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -503,7 +505,7 @@ class AiFriendService {
                         readTimeout = 25_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                        setRequestProperty("x-goog-api-key", apiKey)
+                        setRequestProperty("X-goog-api-key", apiKey)
                     }
 
                     val systemText = """

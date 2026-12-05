@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "123909747577",
+    "project_id": "bikashhisab-cd61c",
+    "storage_bucket": "bikashhisab-cd61c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:123909747577:android:589a103c450f4a00ce35a8",
+        "android_client_info": {
+          "package_name": "com.aistudio.bikashhisab.nxkqrz"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBZXWEXyGQLLh-2808HQz_x0QfCLxo3Iio"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
