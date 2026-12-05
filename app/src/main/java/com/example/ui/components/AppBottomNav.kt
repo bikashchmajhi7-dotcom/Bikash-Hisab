@@ -3,7 +3,6 @@ package com.example.ui.components
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Receipt
@@ -45,7 +45,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,15 +63,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,52 +77,20 @@ import com.example.ui.theme.TealSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val AI_HOLD_DELAY_MS = 50L
+
 @Composable
 fun AppBottomNav(
     currentTab: String,
     onTabSelected: (String) -> Unit,
     onOpenAddExpense: () -> Unit,
-    onOpenAiVoice: () -> Unit = {},
+    onOpenAiFriend: () -> Unit = {},
     isDarkMode: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val inactiveTint = if (isDarkMode) Color(0xFFB8C7D9) else Color(0xFF475569)
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val currentOnAdd by rememberUpdatedState(onOpenAddExpense)
-    val currentOnAiVoice by rememberUpdatedState(onOpenAiVoice)
-
-    var isHoldingCenter by remember { mutableStateOf(false) }
-    var holdProgress by remember { mutableFloatStateOf(0f) }
 
     val glassTransition = rememberInfiniteTransition(label = "liquid_glass_dock")
-    val aiOrbitAngle by glassTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ai_orbit_angle"
-    )
-    val aiBreathScale by glassTransition.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ai_breath_scale"
-    )
-    val aiGlowAlpha by glassTransition.animateFloat(
-        initialValue = 0.24f,
-        targetValue = 0.56f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ai_glow_alpha"
-    )
     val liquidDrift by glassTransition.animateFloat(
         initialValue = 0.15f,
         targetValue = 0.85f,
@@ -182,8 +145,8 @@ fun AppBottomNav(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp)
-            .padding(bottom = 10.dp),
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 2.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         Box(
@@ -195,7 +158,7 @@ fun AppBottomNav(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
+                    .height(56.dp)
                     .align(Alignment.BottomCenter)
                     .shadow(
                         elevation = 18.dp,
@@ -322,7 +285,7 @@ fun AppBottomNav(
                         modifier = Modifier.weight(1f)
                     )
 
-                    // Center Liquid AI Orb Spacer
+                    // Center Add Button Spacer
                     Spacer(modifier = Modifier.weight(0.95f))
 
                     // 3. Reports
@@ -351,24 +314,41 @@ fun AppBottomNav(
                 }
             }
 
-            // Center Liquid Glass AI / +Add Orb: Tap to add expense, hold 0.5s for Baby AI Voice
+            // Center Liquid Glass + Button (Quick Tap -> Add Expense, 0.05s Hold -> Live Bengali AI Friend)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = (-14).dp)
+                    .offset(y = (-11).dp)
             ) {
+                val haptics = LocalHapticFeedback.current
+                val holdScope = rememberCoroutineScope()
+                val latestAddExpense by rememberUpdatedState(onOpenAddExpense)
+                val latestOpenAi by rememberUpdatedState(onOpenAiFriend)
+                var isPressingPlus by remember { mutableStateOf(false) }
+
+                val pressScale by animateFloatAsState(
+                    targetValue = if (isPressingPlus) 1.12f else 1.0f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f),
+                    label = "plus_hold_scale"
+                )
+                val holdRingProgress by animateFloatAsState(
+                    targetValue = if (isPressingPlus) 1f else 0f,
+                    animationSpec = tween(durationMillis = AI_HOLD_DELAY_MS.toInt()),
+                    label = "plus_hold_ring"
+                )
+
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(54.dp)
-                        .scale(if (isHoldingCenter) 1.14f else aiBreathScale)
+                        .scale(pressScale)
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
                                 listOf(
                                     Color.White.copy(alpha = if (isDarkMode) 0.14f else 0.65f),
-                                    MintPrimary.copy(alpha = if (isDarkMode) 0.10f else 0.16f),
+                                    MintPrimary.copy(alpha = if (isPressingPlus) 0.36f else if (isDarkMode) 0.12f else 0.18f),
                                     Color.Transparent
                                 )
                             )
@@ -378,93 +358,59 @@ fun AppBottomNav(
                             brush = Brush.verticalGradient(
                                 listOf(
                                     Color.White.copy(alpha = if (isDarkMode) 0.42f else 0.88f),
-                                    MintPrimary.copy(alpha = 0.28f)
+                                    MintPrimary.copy(alpha = 0.30f)
                                 )
                             ),
                             shape = CircleShape
                         )
-                        .semantics {
-                            onClick(label = "Add Expense") {
-                                currentOnAdd()
-                                true
-                            }
-                            onLongClick(label = "AI Voice Expense") {
-                                currentOnAiVoice()
-                                true
-                            }
-                        }
                         .pointerInput(Unit) {
                             awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                down.consume()
-                                isHoldingCenter = true
-                                holdProgress = 0f
-                                var longTriggered = false
-                                val holdJob = scope.launch {
-                                    val steps = 20
-                                    val stepDelay = 500L / steps
-                                    for (i in 1..steps) {
-                                        delay(stepDelay)
-                                        holdProgress = i.toFloat() / steps
-                                    }
-                                    longTriggered = true
-                                    isHoldingCenter = false
-                                    holdProgress = 0f
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    currentOnAiVoice()
+                                awaitFirstDown(requireUnconsumed = false)
+                                isPressingPlus = true
+                                var aiTriggered = false
+                                val holdJob = holdScope.launch {
+                                    delay(AI_HOLD_DELAY_MS)
+                                    aiTriggered = true
+                                    isPressingPlus = false
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    latestOpenAi()
                                 }
                                 val up = waitForUpOrCancellation()
                                 holdJob.cancel()
-                                isHoldingCenter = false
-                                holdProgress = 0f
-                                if (!longTriggered && up != null) {
-                                    up.consume()
-                                    currentOnAdd()
+                                isPressingPlus = false
+                                if (!aiTriggered && up != null) {
+                                    latestAddExpense()
                                 }
                             }
                         }
                         .testTag("fab_add_expense")
                 ) {
-                    // Orbiting AI shimmer / 0.5s hold progress ring
-                    Canvas(modifier = Modifier.size(50.dp)) {
-                        drawCircle(
-                            color = MintPrimary.copy(alpha = aiGlowAlpha * 0.35f),
-                            radius = size.minDimension * 0.46f
-                        )
-                        if (holdProgress > 0f) {
+                    if (holdRingProgress > 0.02f) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
                             drawArc(
-                                color = TealSecondary,
+                                brush = Brush.sweepGradient(
+                                    listOf(MintPrimary, Color(0xFF38BDF8), Color(0xFFA78BFA), MintPrimary)
+                                ),
                                 startAngle = -90f,
-                                sweepAngle = 360f * holdProgress,
+                                sweepAngle = 360f * holdRingProgress,
                                 useCenter = false,
-                                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                             )
-                        } else {
-                            rotate(aiOrbitAngle) {
-                                drawCircle(
-                                    brush = Brush.sweepGradient(
-                                        listOf(
-                                            MintPrimary.copy(alpha = 0.08f),
-                                            TealSecondary.copy(alpha = 0.9f),
-                                            Color.White.copy(alpha = 0.92f),
-                                            MintPrimary.copy(alpha = 0.08f)
-                                        )
-                                    ),
-                                    radius = size.minDimension * 0.43f,
-                                    style = Stroke(width = 2.dp.toPx())
-                                )
-                            }
                         }
                     }
 
-                    // Glossy Liquid Orb Core
+                    // Glossy Liquid Add Button Core
                     Box(
                         modifier = Modifier
-                            .size(41.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.linearGradient(
-                                    listOf(MintPrimary, TealSecondary, Color(0xFF10B981))
+                                    if (isPressingPlus) {
+                                        listOf(Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFA78BFA))
+                                    } else {
+                                        listOf(MintPrimary, TealSecondary, Color(0xFF10B981))
+                                    }
                                 )
                             )
                             .border(
@@ -479,7 +425,6 @@ fun AppBottomNav(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Top liquid gloss highlight inside AI orb
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -495,21 +440,20 @@ fun AppBottomNav(
                                     )
                                 )
                         )
-                        Text(
-                            text = "AI",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color(0xFF062322),
-                            letterSpacing = 0.5.sp
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Tap to Add Expense, Press 0.05s for Live AI",
+                            tint = Color(0xFF062322),
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(1.dp))
                 Text(
-                    text = if (isHoldingCenter) "AI..." else "+Add",
+                    text = if (isPressingPlus) "AI লাইভ" else "+Add",
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isHoldingCenter) TealSecondary else MintPrimary
+                    color = if (isPressingPlus) Color(0xFF38BDF8) else MintPrimary
                 )
             }
         }

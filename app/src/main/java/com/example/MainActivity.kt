@@ -23,7 +23,7 @@ import com.example.ui.components.AddBudgetDialog
 import com.example.ui.components.AddCategoryDialog
 import com.example.ui.components.AddExpenseDialog
 import com.example.ui.components.AddRecurringDialog
-import com.example.ui.components.AiVoiceExpenseDialog
+import com.example.ui.components.AiFriendDialog
 import com.example.ui.components.AppBottomNav
 import com.example.ui.components.AppHeader
 import com.example.ui.components.DeleteConfirmDialog
@@ -47,7 +47,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Configure App Check with launch intent before rendering UI or creating ViewModel
         configureAppCheck(this, intent)
         NotificationHelper.ensureNotificationChannels(this)
         enableEdgeToEdge()
@@ -66,10 +65,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.ensureAiConnectedIfNeeded()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        configureAppCheck(this, intent)
+        if (!intent.getStringExtra("FIREBASE_APPCHECK_DEBUG_TOKEN").isNullOrBlank()) {
+            configureAppCheck(this, intent)
+            viewModel.connectAiAutomatically(forceRefreshAppCheck = true, preferAutoGoogleAi = true)
+        }
     }
 }
 
@@ -89,7 +96,6 @@ fun MainAppContent(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val authUser by viewModel.authUser.collectAsStateWithLifecycle()
     val authUiState by viewModel.authUiState.collectAsStateWithLifecycle()
-    val aiVoiceUiState by viewModel.aiVoiceUiState.collectAsStateWithLifecycle()
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val dateRangeMode by viewModel.dateRangeMode.collectAsStateWithLifecycle()
@@ -108,13 +114,15 @@ fun MainAppContent(
     val editingRecurring by viewModel.editingRecurring.collectAsStateWithLifecycle()
     val deleteConfirmExpense by viewModel.showDeleteConfirm.collectAsStateWithLifecycle()
     val showInstallDialog by viewModel.showInstallDialog.collectAsStateWithLifecycle()
-    val showAiVoiceDialog by viewModel.showAiVoiceDialog.collectAsStateWithLifecycle()
     val showNotificationsDialog by viewModel.showNotificationsDialog.collectAsStateWithLifecycle()
     val previewPhotoPath by viewModel.previewPhotoPath.collectAsStateWithLifecycle()
-
-    val babyHistory by viewModel.babyHistory.collectAsStateWithLifecycle()
-    val babyAutoListenTrigger by viewModel.babyAutoListenTrigger.collectAsStateWithLifecycle()
-    val isBabySpeaking by viewModel.isBabySpeaking.collectAsStateWithLifecycle()
+    val aiConnectionState by viewModel.aiConnectionState.collectAsStateWithLifecycle()
+    val showAiFriendDialog by viewModel.showAiFriendDialog.collectAsStateWithLifecycle()
+    val aiFriendUiState by viewModel.aiFriendUiState.collectAsStateWithLifecycle()
+    val isAiSpeaking by viewModel.isAiSpeaking.collectAsStateWithLifecycle()
+    val isAiSynthesizing by viewModel.isAiSynthesizing.collectAsStateWithLifecycle()
+    val aiSpeechLevel by viewModel.aiSpeechLevel.collectAsStateWithLifecycle()
+    val aiVoiceError by viewModel.aiVoiceError.collectAsStateWithLifecycle()
 
     // Back handling: If on secondary tab, back button returns to dashboard
     BackHandler(enabled = currentTab != "dashboard") {
@@ -129,7 +137,6 @@ fun MainAppContent(
                     title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
                     isDarkMode = isDark,
                     unreadNotificationCount = unreadNotificationCount,
-                    onAiVoiceClick = null,
                     onNotificationClick = { viewModel.showNotificationsDialog.value = true }
                 )
             }
@@ -169,9 +176,6 @@ fun MainAppContent(
                         onNavigateToTab = { tab ->
                             viewModel.setTab(tab)
                         },
-                        onOpenAiVoice = {
-                            viewModel.openAiVoiceDialog()
-                        },
                         onViewPhoto = { path ->
                             viewModel.previewPhotoPath.value = path
                         }
@@ -205,9 +209,6 @@ fun MainAppContent(
                         onOpenAddExpense = {
                             viewModel.editingExpense.value = null
                             viewModel.showExpenseDialog.value = true
-                        },
-                        onOpenAiVoice = {
-                            viewModel.openAiVoiceDialog()
                         },
                         onViewPhoto = { path ->
                             viewModel.previewPhotoPath.value = path
@@ -341,16 +342,32 @@ fun MainAppContent(
                         },
                         onSendTestNotification = { viewModel.sendTestNotification() },
                         onOpenNotificationsCenter = { viewModel.showNotificationsDialog.value = true },
+                        aiConnectionState = aiConnectionState,
+                        savedManualApiKey = settings.manualAiApiKey,
+                        onEnsureAutoConnectAi = { viewModel.ensureAiConnectedIfNeeded() },
+                        onRetryAutoConnectAi = {
+                            viewModel.connectAiAutomatically(
+                                forceRefreshAppCheck = true,
+                                preferAutoGoogleAi = true
+                            )
+                        },
+                        onConnectManualApiKey = { viewModel.connectManualAiApiKey(it) },
+                        onClearManualApiKey = { viewModel.clearManualAiApiKey() },
                         voiceFeedbackEnabled = settings.voiceFeedbackEnabled,
-                        aiVoiceName = settings.aiVoiceName,
+                        selectedAiVoiceId = settings.aiVoiceName,
+                        isAiSpeaking = isAiSpeaking,
+                        aiVoiceError = aiVoiceError,
+                        aiLearnedFactsCount = aiFriendUiState.learnedFacts.size,
                         onVoiceFeedbackEnabledChange = { viewModel.setVoiceFeedbackEnabled(it) },
-                        onAiVoiceNameChange = { viewModel.setAiVoiceName(it) },
-                        onTestVoiceFeedback = { viewModel.testVoiceFeedback() }
+                        onSelectAiVoice = { viewModel.setAiVoiceName(it) },
+                        onPreviewAiVoice = { viewModel.previewAiVoice(it) },
+                        onStopAiVoice = { viewModel.stopAiVoice() },
+                        onClearAiMemory = { viewModel.clearAiMemory() }
                     )
                 }
             }
 
-            // Floating Liquid Glass bottom navigation dock
+            // Floating Liquid Glass bottom navigation dock (0.05s press on + launches Live Bengali AI)
             AppBottomNav(
                 currentTab = currentTab,
                 onTabSelected = { viewModel.setTab(it) },
@@ -358,8 +375,8 @@ fun MainAppContent(
                     viewModel.editingExpense.value = null
                     viewModel.showExpenseDialog.value = true
                 },
-                onOpenAiVoice = {
-                    viewModel.openAiVoiceDialog()
+                onOpenAiFriend = {
+                    viewModel.openAiFriendDialog()
                 },
                 isDarkMode = isDark,
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -382,12 +399,6 @@ fun MainAppContent(
             viewModel.editingCategory.value = null
             viewModel.showCategoryDialog.value = true
         },
-        onOpenAiVoice = {
-            viewModel.openAiVoiceDialog()
-        },
-        onAiScanReceipt = { path ->
-            viewModel.scanReceiptPhoto(path)
-        },
         onViewPhoto = { path ->
             viewModel.previewPhotoPath.value = path
         },
@@ -396,41 +407,6 @@ fun MainAppContent(
                 amount, categoryId, subcategoryId, description,
                 expenseDate, expenseTime, paymentMethod, notes, photoPath, existingId
             )
-        }
-    )
-
-    AiVoiceExpenseDialog(
-        isOpen = showAiVoiceDialog,
-        uiState = aiVoiceUiState,
-        categories = categories,
-        currencySymbol = settings.currencySymbol,
-        language = settings.language,
-        conversationHistory = babyHistory,
-        autoListenTrigger = babyAutoListenTrigger,
-        isBabySpeaking = isBabySpeaking,
-        onStopSpeaking = { viewModel.stopBabyVoice() },
-        onClose = {
-            viewModel.closeAiVoiceDialog()
-        },
-        onSubmitAudio = { bytes ->
-            viewModel.processAiVoiceAudio(bytes)
-        },
-        onSubmitText = { text ->
-            viewModel.processAiVoiceText(text)
-        },
-        onUndoExpense = { id ->
-            viewModel.deleteExpense(id)
-        },
-        onEditExpense = { exp ->
-            viewModel.closeAiVoiceDialog()
-            viewModel.editingExpense.value = exp
-            viewModel.showExpenseDialog.value = true
-        },
-        onResetState = {
-            viewModel.resetAiVoiceState()
-        },
-        onReplayVoice = { spoken ->
-            viewModel.speakBengaliConfirmation(spoken)
         }
     )
 
@@ -518,5 +494,33 @@ fun MainAppContent(
             viewModel.showInstallDialog.value = false
         },
         language = settings.language
+    )
+
+    AiFriendDialog(
+        isOpen = showAiFriendDialog,
+        uiState = aiFriendUiState,
+        isAiSpeaking = isAiSpeaking,
+        isAiSynthesizing = isAiSynthesizing,
+        aiSpeechLevel = aiSpeechLevel,
+        aiVoiceError = aiVoiceError,
+        voiceFeedbackEnabled = settings.voiceFeedbackEnabled,
+        selectedVoiceId = settings.aiVoiceName,
+        isApiConnected = aiConnectionState.isConnected,
+        onClose = { viewModel.closeAiFriendDialog() },
+        onSendMessage = { viewModel.sendAiFriendMessage(it) },
+        onListeningChanged = { viewModel.setAiListening(it) },
+        onLiveTranscriptChanged = { viewModel.updateLiveUserTranscript(it) },
+        onStopVoice = { viewModel.stopAiVoice() },
+        onReplayMessage = { text, emotion -> viewModel.replayAiMessage(text, emotion) },
+        onToggleVoiceFeedback = { viewModel.setVoiceFeedbackEnabled(it) },
+        onSelectVoice = { viewModel.setAiVoiceName(it) },
+        onPreviewVoice = { viewModel.previewAiVoice(it) },
+        onRemoveMemoryFact = { viewModel.removeLearnedFact(it) },
+        onClearMemory = { viewModel.clearAiMemory() },
+        onDismissError = { viewModel.clearAiError() },
+        onOpenManualAddExpense = {
+            viewModel.editingExpense.value = null
+            viewModel.showExpenseDialog.value = true
+        }
     )
 }

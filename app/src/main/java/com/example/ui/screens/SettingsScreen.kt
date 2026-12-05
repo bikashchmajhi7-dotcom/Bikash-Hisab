@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Alarm
@@ -40,14 +39,19 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,10 +62,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,19 +82,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
+import com.example.ui.components.AiVoiceSettingsCard
 import com.example.ui.theme.DarkCardBg
 import com.example.ui.theme.DarkCardBorder
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
+import com.example.ui.viewmodel.AiConnectionUiState
 import com.example.ui.viewmodel.AuthUiState
 import com.example.util.AppStrings
-import com.example.util.BengaliVoiceAnnouncer
 import com.example.util.NotificationHelper
 import com.google.firebase.auth.FirebaseUser
 import java.text.SimpleDateFormat
@@ -125,14 +135,31 @@ fun SettingsScreen(
     onDailyReminderChange: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onSendTestNotification: () -> Unit = {},
     onOpenNotificationsCenter: () -> Unit = {},
+    aiConnectionState: AiConnectionUiState = AiConnectionUiState(),
+    savedManualApiKey: String = "",
+    onEnsureAutoConnectAi: () -> Unit = {},
+    onRetryAutoConnectAi: () -> Unit = {},
+    onConnectManualApiKey: (String) -> Unit = {},
+    onClearManualApiKey: () -> Unit = {},
     voiceFeedbackEnabled: Boolean = true,
-    aiVoiceName: String = BengaliVoiceAnnouncer.DEFAULT_VOICE_ID,
+    selectedAiVoiceId: String = "Kore",
+    isAiSpeaking: Boolean = false,
+    aiVoiceError: String? = null,
+    aiLearnedFactsCount: Int = 0,
     onVoiceFeedbackEnabledChange: (Boolean) -> Unit = {},
-    onAiVoiceNameChange: (String) -> Unit = {},
-    onTestVoiceFeedback: () -> Unit = {},
+    onSelectAiVoice: (String) -> Unit = {},
+    onPreviewAiVoice: (String) -> Unit = {},
+    onStopAiVoice: () -> Unit = {},
+    onClearAiMemory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showWipeConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!aiConnectionState.isConnected && !aiConnectionState.isConnecting) {
+            onEnsureAutoConnectAi()
+        }
+    }
 
     val cardBg = if (isDarkMode) DarkCardBg else Color.White
     val cardBorder = if (isDarkMode) DarkCardBorder else Color(0xFFE2E8F0)
@@ -188,11 +215,13 @@ fun SettingsScreen(
             }
         }
 
-        // 0. Google / Gmail Account Login & Cloud Sync Card
+        // 0. Google / Gmail Account Login & Cloud Sync Card (with Online + Connect status badges)
         item {
             GmailAccountCard(
                 authUser = authUser,
                 authUiState = authUiState,
+                aiConnectionState = aiConnectionState,
+                savedManualApiKey = savedManualApiKey,
                 currentLanguage = currentLanguage,
                 isDarkMode = isDarkMode,
                 cardBg = cardBg,
@@ -203,7 +232,32 @@ fun SettingsScreen(
                 onSignOutClick = onGoogleSignOut,
                 onBackupClick = onBackupToCloud,
                 onRestoreClick = onRestoreFromCloud,
-                onDismissMessage = onDismissAuthMessage
+                onDismissMessage = onDismissAuthMessage,
+                onRetryAutoConnectAi = onRetryAutoConnectAi,
+                onConnectManualApiKey = onConnectManualApiKey,
+                onClearManualApiKey = onClearManualApiKey
+            )
+        }
+
+        // 0.3 Single Click-to-Open Box for AI Multi-Voice Model (Male & Female Bengali Voices)
+        item {
+            AiVoiceSettingsCard(
+                currentLanguage = currentLanguage,
+                isDarkMode = isDarkMode,
+                cardBg = cardBg,
+                cardBorder = cardBorder,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
+                voiceFeedbackEnabled = voiceFeedbackEnabled,
+                selectedVoiceId = selectedAiVoiceId,
+                isSpeaking = isAiSpeaking,
+                voiceError = aiVoiceError,
+                learnedFactsCount = aiLearnedFactsCount,
+                onVoiceFeedbackEnabledChange = onVoiceFeedbackEnabledChange,
+                onSelectVoice = onSelectAiVoice,
+                onPreviewVoice = onPreviewAiVoice,
+                onStopVoice = onStopAiVoice,
+                onClearMemory = onClearAiMemory
             )
         }
 
@@ -227,135 +281,6 @@ fun SettingsScreen(
                 onSendTestNotification = onSendTestNotification,
                 onOpenNotificationsCenter = onOpenNotificationsCenter
             )
-        }
-
-        // 0.7 ChatGPT-Style Natural Bengali Voice Reply Card
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, cardBorder, RoundedCornerShape(20.dp))
-                    .testTag("settings_voice_feedback_card"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = "Voice Feedback",
-                                    tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = if (currentLanguage == "bn") "বাংলা AI ভয়েস রিপ্লাই" else "Natural Bengali Voice Reply",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary
-                                )
-                                Text(
-                                    text = if (currentLanguage == "bn") "কিছু অ্যাড করলে বন্ধুর মতো মানুষের ভয়েসে বলে দিবে"
-                                    else "ChatGPT-style human Bengali voice when adding",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = textSecondary
-                                )
-                            }
-                        }
-
-                        Switch(
-                            checked = voiceFeedbackEnabled,
-                            onCheckedChange = onVoiceFeedbackEnabledChange,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color(0xFF062322),
-                                checkedTrackColor = MintPrimary
-                            ),
-                            modifier = Modifier.testTag("settings_voice_feedback_switch")
-                        )
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        BengaliVoiceAnnouncer.SUPPORTED_VOICES.forEach { voiceOption ->
-                            val selected = aiVoiceName == voiceOption.id
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        when {
-                                            selected -> MintPrimary.copy(alpha = 0.16f)
-                                            isDarkMode -> Color(0xFF0F172A)
-                                            else -> Color(0xFFF1F5F9)
-                                        }
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (selected) MintPrimary else cardBorder,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { onAiVoiceNameChange(voiceOption.id) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
-                                    .testTag("voice_option_${voiceOption.id.lowercase()}")
-                            ) {
-                                Text(
-                                    text = if (currentLanguage == "bn") voiceOption.labelBn else voiceOption.labelEn,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) MintPrimary else textSecondary
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = onTestVoiceFeedback,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MintPrimary.copy(alpha = 0.5f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 44.dp)
-                            .testTag("settings_test_voice_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = null,
-                            tint = MintPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (currentLanguage == "bn") "বন্ধু ভয়েস টেস্ট করুন" else "Test Friendly Bengali Voice",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MintPrimary
-                        )
-                    }
-                }
-            }
         }
 
         // 1. Featured Quick Navigation Tiles: Analytics & Budgets
@@ -1023,6 +948,8 @@ private fun SettingsNavRow(
 private fun GmailAccountCard(
     authUser: FirebaseUser?,
     authUiState: AuthUiState,
+    aiConnectionState: AiConnectionUiState,
+    savedManualApiKey: String,
     currentLanguage: String,
     isDarkMode: Boolean,
     cardBg: Color,
@@ -1033,9 +960,14 @@ private fun GmailAccountCard(
     onSignOutClick: () -> Unit,
     onBackupClick: () -> Unit,
     onRestoreClick: () -> Unit,
-    onDismissMessage: () -> Unit
+    onDismissMessage: () -> Unit,
+    onRetryAutoConnectAi: () -> Unit,
+    onConnectManualApiKey: (String) -> Unit,
+    onClearManualApiKey: () -> Unit
 ) {
     val isBn = currentLanguage == "bn"
+    var showManualConnectDialog by remember { mutableStateOf(false) }
+
     val lastSyncedText = remember(authUiState.lastSyncedMillis, currentLanguage) {
         authUiState.lastSyncedMillis?.let { millis ->
             val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
@@ -1043,6 +975,9 @@ private fun GmailAccountCard(
             if (isBn) "সর্বশেষ ব্যাকআপ: $formatted" else "Last backup: $formatted"
         }
     }
+
+    val isOnlineBright = authUser != null
+    val isConnectBright = aiConnectionState.isConnected
 
     Card(
         modifier = Modifier
@@ -1144,29 +1079,120 @@ private fun GmailAccountCard(
                     }
                 }
 
-                if (authUser != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+
+                // Online & Connect Status Pills right beside Gmail
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    // 1. Online Pill — brightens immediately when Gmail is logged in
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (isOnlineBright) {
+                                    Color(0xFF00E676).copy(alpha = if (isDarkMode) 0.22f else 0.20f)
+                                } else {
+                                    if (isDarkMode) Color(0xFF131D30) else Color(0xFFF1F5F9)
+                                }
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isOnlineBright) Color(0xFF00E676) else cardBorder,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                            .testTag("gmail_online_status_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Signed in",
-                            tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
-                            modifier = Modifier.size(13.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isOnlineBright) Color(0xFF00E676)
+                                    else textSecondary.copy(alpha = 0.45f)
+                                )
                         )
                         Text(
-                            text = if (isBn) "লগইন" else "Active",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDarkMode) MintPrimary else Color(0xFF047857)
+                            text = if (isBn) "অনলাইন" else "Online",
+                            fontSize = 10.5.sp,
+                            fontWeight = if (isOnlineBright) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (isOnlineBright) {
+                                if (isDarkMode) Color(0xFF34FFB2) else Color(0xFF047857)
+                            } else {
+                                textSecondary.copy(alpha = 0.65f)
+                            }
+                        )
+                    }
+
+                    // 2. Connect Pill — brightens when AI API is connected; tap opens manual API key option
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (isConnectBright) {
+                                    Color(0xFF00E5FF).copy(alpha = if (isDarkMode) 0.22f else 0.18f)
+                                } else {
+                                    if (isDarkMode) Color(0xFF131D30) else Color(0xFFF1F5F9)
+                                }
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isConnectBright) Color(0xFF00E5FF) else cardBorder,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .clickable { showManualConnectDialog = true }
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                            .testTag("gmail_connect_api_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (aiConnectionState.isConnecting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(10.dp),
+                                strokeWidth = 1.6.dp,
+                                color = Color(0xFF00E5FF)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isConnectBright) Icons.Default.CheckCircle else Icons.Default.Link,
+                                contentDescription = "API Connect",
+                                tint = if (isConnectBright) {
+                                    if (isDarkMode) Color(0xFF38F9FF) else Color(0xFF0369A1)
+                                } else {
+                                    textSecondary.copy(alpha = 0.65f)
+                                },
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                        Text(
+                            text = if (isBn) "কানেক্ট" else "Connect",
+                            fontSize = 10.5.sp,
+                            fontWeight = if (isConnectBright) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (isConnectBright) {
+                                if (isDarkMode) Color(0xFF38F9FF) else Color(0xFF0369A1)
+                            } else {
+                                textSecondary.copy(alpha = 0.7f)
+                            }
                         )
                     }
                 }
+            }
+
+            if (showManualConnectDialog) {
+                ManualApiConnectDialog(
+                    isBn = isBn,
+                    isDarkMode = isDarkMode,
+                    aiConnectionState = aiConnectionState,
+                    savedManualApiKey = savedManualApiKey,
+                    onDismiss = { showManualConnectDialog = false },
+                    onRetryAutoConnect = { onRetryAutoConnectAi() },
+                    onConnectManualKey = { key -> onConnectManualApiKey(key) },
+                    onClearManualKey = { onClearManualApiKey() }
+                )
             }
 
             if (authUiState.statusMessage != null) {
@@ -1377,6 +1403,184 @@ private fun GmailAccountCard(
             }
         }
     }
+}
+
+@Composable
+private fun ManualApiConnectDialog(
+    isBn: Boolean,
+    isDarkMode: Boolean,
+    aiConnectionState: AiConnectionUiState,
+    savedManualApiKey: String,
+    onDismiss: () -> Unit,
+    onRetryAutoConnect: () -> Unit,
+    onConnectManualKey: (String) -> Unit,
+    onClearManualKey: () -> Unit
+) {
+    var apiKeyText by remember(savedManualApiKey) { mutableStateOf(savedManualApiKey) }
+    var showKey by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = if (isDarkMode) Color(0xFF0E1729) else Color.White,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Key,
+                    contentDescription = null,
+                    tint = MintPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = if (isBn) "AI API কানেকশন" else "AI API Connection",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = if (isDarkMode) Color.White else Color(0xFF0F172A)
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val statusLabel = when {
+                    aiConnectionState.isConnecting -> if (isBn) "কানেক্ট চেক করা হচ্ছে..." else "Checking connection..."
+                    aiConnectionState.isConnected -> if (isBn) {
+                        "কানেক্টেড (${aiConnectionState.sourceLabel.ifBlank { "Firebase AI Logic" }})"
+                    } else {
+                        "Connected (${aiConnectionState.sourceLabel.ifBlank { "Firebase AI Logic" }})"
+                    }
+                    else -> if (isBn) {
+                        "অটোমেটিক কানেক্ট হয়নি — নিচে ম্যানুয়াল Gemini API Key দিন অথবা অটো কানেক্ট চেষ্টা করুন।"
+                    } else {
+                        "Not auto-connected — enter your Gemini API key manually or retry auto-connect."
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (aiConnectionState.isConnected) MintPrimary.copy(alpha = 0.14f)
+                            else Color(0xFFF59E0B).copy(alpha = 0.14f)
+                        )
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = statusLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (aiConnectionState.isConnected) {
+                            if (isDarkMode) MintPrimary else Color(0xFF047857)
+                        } else {
+                            if (isDarkMode) Color(0xFFFCD34D) else Color(0xFFB45309)
+                        }
+                    )
+                }
+
+                if (!aiConnectionState.errorMessage.isNullOrBlank() && !aiConnectionState.isConnected) {
+                    Text(
+                        text = aiConnectionState.errorMessage,
+                        fontSize = 11.sp,
+                        color = RoseExpense
+                    )
+                }
+
+                OutlinedTextField(
+                    value = apiKeyText,
+                    onValueChange = { apiKeyText = it },
+                    label = {
+                        Text(if (isBn) "ম্যানুয়াল Gemini API Key" else "Manual Gemini API Key")
+                    },
+                    placeholder = { Text("AIza... / AQ....") },
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = "Toggle key visibility"
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("manual_api_key_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onRetryAutoConnect,
+                        enabled = !aiConnectionState.isConnecting,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("auto_connect_ai_retry_btn")
+                    ) {
+                        Text(
+                            text = if (isBn) "অটো কানেক্ট" else "Auto Connect",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (savedManualApiKey.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                apiKeyText = ""
+                                onClearManualKey()
+                            },
+                            enabled = !aiConnectionState.isConnecting,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, RoseExpense.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("clear_manual_api_key_btn")
+                        ) {
+                            Text(
+                                text = if (isBn) "Key মুছুন" else "Clear Key",
+                                fontSize = 11.5.sp,
+                                color = RoseExpense,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConnectManualKey(apiKeyText) },
+                enabled = apiKeyText.isNotBlank() && !aiConnectionState.isConnecting,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MintPrimary,
+                    contentColor = Color(0xFF062322)
+                ),
+                modifier = Modifier.testTag("save_manual_api_key_btn")
+            ) {
+                if (aiConnectionState.isConnecting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color(0xFF062322)
+                    )
+                } else {
+                    Text(
+                        text = if (isBn) "কানেক্ট করুন" else "Connect",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isBn) "বন্ধ করুন" else "Close")
+            }
+        }
+    )
 }
 
 @Composable

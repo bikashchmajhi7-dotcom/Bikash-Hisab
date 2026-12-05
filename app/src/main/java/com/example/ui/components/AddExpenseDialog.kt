@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
@@ -63,7 +61,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,7 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,7 +92,6 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ExpenseEntity
-import com.example.data.remote.ParsedExpenseItem
 import com.example.util.ReceiptImageHelper
 import kotlinx.coroutines.launch
 import java.io.File
@@ -130,8 +125,6 @@ fun AddExpenseDialog(
     language: String,
     editingExpense: ExpenseEntity?,
     onOpenAddCategory: (() -> Unit)? = null,
-    onOpenAiVoice: (() -> Unit)? = null,
-    onAiScanReceipt: (suspend (String) -> Result<ParsedExpenseItem>)? = null,
     onViewPhoto: ((String) -> Unit)? = null,
     onSave: (
         amount: Double,
@@ -163,7 +156,6 @@ fun AddExpenseDialog(
     var notesText by remember { mutableStateOf("") }
     var photoPath by remember { mutableStateOf<String?>(null) }
     var isCopyingPhoto by remember { mutableStateOf(false) }
-    var isScanningReceipt by remember { mutableStateOf(false) }
     var photoStatusMessage by remember { mutableStateOf<String?>(null) }
     var isPhotoStatusError by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
@@ -331,54 +323,16 @@ fun AddExpenseDialog(
                         }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.testTag("close_expense_dialog_button")
                     ) {
-                        if (onOpenAiVoice != null && editingExpense == null) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(MintGreen, Color(0xFF06B6D4))
-                                        )
-                                    )
-                                    .clickable {
-                                        onClose()
-                                        onOpenAiVoice()
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
-                                    .testTag("add_expense_ai_voice_btn"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = "AI Voice Entry",
-                                    tint = Color(0xFF062322),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "AI",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color(0xFF062322)
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.testTag("close_expense_dialog_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = TextMuted,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = TextMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
 
@@ -1170,78 +1124,6 @@ fun AddExpenseDialog(
                                     tint = AsteriskRed,
                                     modifier = Modifier.size(18.dp)
                                 )
-                            }
-                        }
-
-                        if (onAiScanReceipt != null) {
-                            OutlinedButton(
-                                onClick = {
-                                    val path = photoPath ?: return@OutlinedButton
-                                    scope.launch {
-                                        isScanningReceipt = true
-                                        photoStatusMessage = null
-                                        isPhotoStatusError = false
-                                        val res = onAiScanReceipt(path)
-                                        isScanningReceipt = false
-                                        res.fold(
-                                            onSuccess = { parsed ->
-                                                amountText = if (parsed.amount % 1.0 == 0.0) {
-                                                    parsed.amount.toInt().toString()
-                                                } else {
-                                                    parsed.amount.toString()
-                                                }
-                                                descriptionText = parsed.description
-                                                selectedCategoryId = parsed.categoryId
-                                                selectedSubcategory = parsed.subcategory
-                                                selectedPaymentMethod = parsed.paymentMethod
-                                                if (!parsed.notes.isNullOrBlank()) {
-                                                    notesText = parsed.notes
-                                                }
-                                                isPhotoStatusError = false
-                                                photoStatusMessage = if (isBn) "AI রসিদ থেকে তথ্য পূরণ করেছে" else "Auto-filled from receipt via AI"
-                                            },
-                                            onFailure = { err ->
-                                                isPhotoStatusError = true
-                                                photoStatusMessage = err.localizedMessage ?: "Receipt scan failed"
-                                            }
-                                        )
-                                    }
-                                },
-                                enabled = !isScanningReceipt,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(38.dp)
-                                    .testTag("ai_scan_receipt_button")
-                            ) {
-                                if (isScanningReceipt) {
-                                    CircularProgressIndicator(
-                                        color = MintGreen,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (isBn) "AI রসিদ পড়ছে..." else "Scanning receipt...",
-                                        fontSize = 12.sp,
-                                        color = MintGreen,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = MintGreen,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isBn) "AI দিয়ে রসিদ স্ক্যান করুন" else "AI Auto-Fill from Photo",
-                                        fontSize = 12.sp,
-                                        color = MintGreen,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                             }
                         }
                     }

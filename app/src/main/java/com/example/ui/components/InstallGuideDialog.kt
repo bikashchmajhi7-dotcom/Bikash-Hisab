@@ -126,12 +126,12 @@ fun InstallGuideDialog(
 
                 // Steps in Bengali
                 val steps = if (language == "bn") listOf(
-                    "১. APK ডাউনলোড করুন" to "AI Studio-এর উপরের ডানপাশের সেটিংস মেনু (Settings) থেকে 'Generate APK' অথবা 'Export as ZIP' এ ক্লিক করে ডাউনলোড করুন।",
+                    "১. APK ডাউনলোড করুন" to "অ্যাপটির APK ফাইলটি আপনার ফোনে ডাউনলোড বা ট্রান্সফার করে নিন।",
                     "২. মোবাইলে ফাইলটি ওপেন করুন" to "ডাউনলোড হওয়া APK ফাইলটির উপর ট্যাপ করুন। ফোনে প্রথমবারের জন্য 'Install from unknown sources' অনুমতি চাইলে Allow বা Enable করুন।",
                     "৩. ইন্সটল সম্পন্ন করুন" to "Install বাটনে চাপুন। কয়েক সেকেন্ডের মধ্যে আপনার ফোনের হোমস্ক্রিন ও অ্যাপ লিস্টে 'বিকাশ হিসাব' যুক্ত হয়ে যাবে।",
                     "৪. নিশ্চিন্তে ব্যবহার করুন" to "কোনো ধরনের এরর বা ঝামেলা ছাড়াই প্রতিদিনের বাজার, ভাড়া, বিল ও খরচ নির্ভুলভাবে ট্র্যাক করুন।"
                 ) else listOf(
-                    "1. Download APK / Build" to "From the AI Studio top-right settings menu, click 'Generate APK' or 'Export Project' to get the APK.",
+                    "1. Download APK" to "Download or transfer the Bikash Hisab APK file onto your Android device.",
                     "2. Tap to Install on Phone" to "Open the downloaded APK on your Android phone. If prompted, allow 'Install from Unknown Sources'.",
                     "3. Complete Setup" to "Tap 'Install'. In seconds, 'Bikash Hisab' will be added to your home screen and app launcher.",
                     "4. Enjoy 100% Offline" to "Track daily groceries, food, bills, rents and budgets with zero lag and zero errors."

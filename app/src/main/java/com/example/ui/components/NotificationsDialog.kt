@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
@@ -310,8 +309,8 @@ fun NotificationsDialog(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (isBn) "বাজেট অ্যালার্ট, AI খরচ যোগ ও দৈনিক রিমাইন্ডার এখানে দেখাবে"
-                            else "Budget alerts, AI expense logs & reminders appear here",
+                            text = if (isBn) "বাজেট অ্যালার্ট ও দৈনিক রিমাইন্ডার এখানে দেখাবে"
+                            else "Budget alerts & daily reminders appear here",
                             fontSize = 12.sp,
                             color = Color(0xFF94A3B8)
                         )
@@ -327,7 +326,6 @@ fun NotificationsDialog(
                             val (iconVec, tintColor) = when (item.type) {
                                 "budget_exceeded" -> Icons.Default.Warning to RoseExpense
                                 "budget_warning" -> Icons.Default.Warning to AmberAccent
-                                "ai_expense" -> Icons.Default.AutoAwesome to MintPrimary
                                 "daily_reminder" -> Icons.Default.Alarm to Color(0xFF06B6D4)
                                 else -> Icons.Default.Notifications to MintPrimary
                             }

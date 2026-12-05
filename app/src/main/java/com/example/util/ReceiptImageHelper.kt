@@ -54,23 +54,6 @@ object ReceiptImageHelper {
         }
     }
 
-    suspend fun loadBitmapForAi(path: String, maxDim: Int = 1024): Bitmap? = withContext(Dispatchers.IO) {
-        try {
-            val file = File(path)
-            if (!file.exists()) return@withContext null
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            var sampleSize = 1
-            while (bounds.outWidth / sampleSize > maxDim || bounds.outHeight / sampleSize > maxDim) {
-                sampleSize *= 2
-            }
-            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            BitmapFactory.decodeFile(file.absolutePath, opts)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     fun deleteReceiptFile(path: String?) {
         if (path.isNullOrBlank()) return
         try {

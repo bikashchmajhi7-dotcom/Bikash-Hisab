@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
@@ -112,7 +111,6 @@ fun TransactionsScreen(
     onDuplicateExpense: (ExpenseEntity) -> Unit,
     onDeleteExpense: (ExpenseEntity) -> Unit,
     onOpenAddExpense: () -> Unit,
-    onOpenAiVoice: () -> Unit = {},
     onViewPhoto: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -346,7 +344,7 @@ fun TransactionsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Action buttons Row 2: [ + Add Expense ] [ AI Voice ]
+                    // Action button Row 2: [ + Add Expense ]
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -372,34 +370,6 @@ fun TransactionsScreen(
                                 )
                                 Text(
                                     text = "Add Expense",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF060D17)
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(Color(0xFF06B6D4))
-                                .clickable { onOpenAiVoice() }
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
-                                .testTag("transactions_ai_voice_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = "AI Voice Expense",
-                                    tint = Color(0xFF060D17),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Text(
-                                    text = "AI Voice",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF060D17)

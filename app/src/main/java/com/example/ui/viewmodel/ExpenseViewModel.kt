@@ -2,6 +2,10 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,25 +15,27 @@ import com.example.data.local.CategoryEntity
 import com.example.data.local.ExpenseEntity
 import com.example.data.local.NotificationEntity
 import com.example.data.local.RecurringEntity
+import com.example.data.preferences.AiChatTurn
+import com.example.data.preferences.AiMemoryStore
 import com.example.data.preferences.AppSettings
 import com.example.data.preferences.UserPreferences
-import com.example.data.remote.AiExpenseParser
-import com.example.data.remote.BabyActionType
-import com.example.data.remote.BabyAssistantResult
-import com.example.data.remote.BabyConversationTurn
+import com.example.data.remote.AiFriendResponse
+import com.example.data.remote.AiFriendService
 import com.example.data.remote.FirestoreCloudSyncRepository
 import com.example.data.remote.GoogleAuthManager
-import com.example.data.remote.ParsedExpenseItem
+import com.example.data.remote.fetchAppCheckToken
+import com.example.data.remote.isAppCheckErrorMessage
+import com.example.data.remote.recoverAppCheckOnInvalidToken
 import com.example.data.repository.ExpenseRepository
+import com.example.util.AiVoiceCatalog
 import com.example.util.AppFormatters
-import com.example.util.BengaliVoiceAnnouncer
+import com.example.util.BengaliVoiceEngine
 import com.example.util.NotificationHelper
 import com.example.util.ReceiptImageHelper
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,9 +47,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
 
 private const val VM_TAG = "ExpenseViewModel"
 
@@ -56,33 +59,41 @@ data class AuthUiState(
     val isError: Boolean = false
 )
 
-sealed interface AiVoiceUiState {
-    data object Idle : AiVoiceUiState
-    data class Processing(val transcript: String? = null) : AiVoiceUiState
-    data class Success(
-        val transcript: String,
-        val addedExpenses: List<ExpenseEntity>,
-        val spokenConfirmation: String? = null,
-        val actionBadge: String? = null,
-        val shouldKeepListening: Boolean = true
-    ) : AiVoiceUiState
-    data class Error(
-        val message: String,
-        val transcript: String? = null
-    ) : AiVoiceUiState
-}
+data class AiFriendUiState(
+    val isThinking: Boolean = false,
+    val isListening: Boolean = false,
+    val liveUserTranscript: String = "",
+    val currentEmotion: String = "warm",
+    val errorMessage: String? = null,
+    val conversationHistory: List<AiChatTurn> = emptyList(),
+    val learnedFacts: List<String> = emptyList(),
+    val autoListenNonce: Int = 0
+)
+
+data class AiConnectionUiState(
+    val isConnected: Boolean = false,
+    val isConnecting: Boolean = false,
+    val isManualMode: Boolean = false,
+    val sourceLabel: String = "",
+    val errorMessage: String? = null
+)
 
 class ExpenseViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val database = AppDatabase.getDatabase(application)
     private val repository = ExpenseRepository(database)
     private val userPreferences = UserPreferences(application)
+    private val aiMemoryStore = AiMemoryStore(application)
+    private val aiFriendService = AiFriendService()
+    private val voiceEngine = BengaliVoiceEngine(application)
     private val authManager = GoogleAuthManager()
     private val cloudSyncRepository = FirestoreCloudSyncRepository(application)
-    private val aiExpenseParser = AiExpenseParser()
-    private val voiceAnnouncer = BengaliVoiceAnnouncer(application)
     private val syncMutex = Mutex()
     private var autoBackupJob: Job? = null
+    private var aiChatJob: Job? = null
+    private var aiConnectJob: Job? = null
+    private var lastAutoConnectAttemptMs: Long = 0L
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     val settings: StateFlow<AppSettings> = userPreferences.settings
 
@@ -92,16 +103,26 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     private val _authUiState = MutableStateFlow(AuthUiState())
     val authUiState: StateFlow<AuthUiState> = _authUiState.asStateFlow()
 
-    private val _aiVoiceUiState = MutableStateFlow<AiVoiceUiState>(AiVoiceUiState.Idle)
-    val aiVoiceUiState: StateFlow<AiVoiceUiState> = _aiVoiceUiState.asStateFlow()
+    private val _aiConnectionState = MutableStateFlow(
+        AiConnectionUiState(isManualMode = userPreferences.settings.value.manualAiApiKey.isNotBlank())
+    )
+    val aiConnectionState: StateFlow<AiConnectionUiState> = _aiConnectionState.asStateFlow()
 
-    private val _babyHistory = MutableStateFlow<List<BabyConversationTurn>>(emptyList())
-    val babyHistory: StateFlow<List<BabyConversationTurn>> = _babyHistory.asStateFlow()
+    private val _aiFriendUiState = MutableStateFlow(
+        aiMemoryStore.load().let { snapshot ->
+            AiFriendUiState(
+                currentEmotion = snapshot.recentMood,
+                conversationHistory = snapshot.history,
+                learnedFacts = snapshot.learnedFacts
+            )
+        }
+    )
+    val aiFriendUiState: StateFlow<AiFriendUiState> = _aiFriendUiState.asStateFlow()
 
-    private val _babyAutoListenTrigger = MutableStateFlow(0)
-    val babyAutoListenTrigger: StateFlow<Int> = _babyAutoListenTrigger.asStateFlow()
-
-    val isBabySpeaking: StateFlow<Boolean> = voiceAnnouncer.isSpeaking
+    val isAiSpeaking: StateFlow<Boolean> = voiceEngine.isSpeaking
+    val isAiSynthesizing: StateFlow<Boolean> = voiceEngine.isSynthesizing
+    val aiSpeechLevel: StateFlow<Float> = voiceEngine.speechLevel
+    val aiVoiceError: StateFlow<String?> = voiceEngine.lastVoiceError
 
     val allExpenses: StateFlow<List<ExpenseEntity>> = repository.allExpenses
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -161,13 +182,12 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     var showDeleteConfirm = MutableStateFlow<ExpenseEntity?>(null)
     var showInstallDialog = MutableStateFlow(false)
-    var showAiVoiceDialog = MutableStateFlow(false)
     var showNotificationsDialog = MutableStateFlow(false)
     var previewPhotoPath = MutableStateFlow<String?>(null)
+    var showAiFriendDialog = MutableStateFlow(false)
 
     init {
         NotificationHelper.ensureNotificationChannels(appContext)
-        voiceAnnouncer.warmUp()
         viewModelScope.launch {
             repository.ensureDefaultCategories()
         }
@@ -178,6 +198,51 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        viewModelScope.launch {
+            var lastUid: String? = null
+            authManager.observeAuthState().collect { user ->
+                val uid = user?.uid
+                if (uid != null && uid != lastUid) {
+                    lastUid = uid
+                    ensureAiConnectedIfNeeded(forceRefreshAppCheck = true)
+                } else if (uid == null) {
+                    lastUid = null
+                }
+            }
+        }
+        registerNetworkAutoReconnect()
+        connectAiAutomatically()
+    }
+
+    private fun registerNetworkAutoReconnect() {
+        try {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    viewModelScope.launch {
+                        delay(500L)
+                        if (!_aiConnectionState.value.isConnected && !_aiConnectionState.value.isConnecting) {
+                            connectAiAutomatically(forceRefreshAppCheck = true)
+                        }
+                    }
+                }
+            }
+            cm.registerNetworkCallback(request, callback)
+            networkCallback = callback
+        } catch (e: Exception) {
+            Log.w(VM_TAG, "Network auto-reconnect observer unavailable: ${e.message}")
+        }
+    }
+
+    fun ensureAiConnectedIfNeeded(forceRefreshAppCheck: Boolean = false) {
+        val state = _aiConnectionState.value
+        if (state.isConnected || state.isConnecting) return
+        val now = System.currentTimeMillis()
+        if (now - lastAutoConnectAttemptMs < 3_000L) return
+        connectAiAutomatically(forceRefreshAppCheck = forceRefreshAppCheck)
     }
 
     fun setTab(tab: String) {
@@ -248,18 +313,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 }
             } else {
                 repository.insertExpense(expense)
-                if (settings.value.voiceFeedbackEnabled) {
-                    val catBn = allCategories.value.find { it.id == categoryId }?.nameBn
-                    voiceAnnouncer.speak(
-                        message = BengaliVoiceAnnouncer.buildExpenseAddedMessage(
-                            description = expense.description,
-                            categoryNameBn = catBn,
-                            amount = expense.amount,
-                            currencyCode = expense.currency
-                        ),
-                        voiceName = settings.value.aiVoiceName
-                    )
-                }
             }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
@@ -275,18 +328,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 description = "${expense.description} (Copy)"
             )
             repository.insertExpense(duplicated)
-            if (settings.value.voiceFeedbackEnabled) {
-                val catBn = allCategories.value.find { it.id == expense.categoryId }?.nameBn
-                voiceAnnouncer.speak(
-                    message = BengaliVoiceAnnouncer.buildExpenseAddedMessage(
-                        description = expense.description,
-                        categoryNameBn = catBn,
-                        amount = duplicated.amount,
-                        currencyCode = duplicated.currency
-                    ),
-                    voiceName = settings.value.aiVoiceName
-                )
-            }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
         }
@@ -300,389 +341,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 ReceiptImageHelper.deleteReceiptFile(target.photoPath)
             }
             scheduleAutoBackup()
-        }
-    }
-
-    // AI Voice Conversation ("Baby" Assistant) & Receipt Parsing
-    fun openAiVoiceDialog(initialCommand: String? = null, greetFirst: Boolean = false) {
-        voiceAnnouncer.warmUp()
-        _babyHistory.value = emptyList()
-        _aiVoiceUiState.value = AiVoiceUiState.Idle
-        showAiVoiceDialog.value = true
-
-        val cleanCommand = initialCommand?.trim()
-        if (!cleanCommand.isNullOrBlank()) {
-            processAiVoiceText(cleanCommand)
-        } else if (greetFirst) {
-            val greeting = "হ্যাঁ বস, বলো কী করতে হবে? খরচ লিখবো নাকি কোনো হিসাব দেখবো?"
-            _babyHistory.value = listOf(BabyConversationTurn(isUser = false, text = greeting))
-            _aiVoiceUiState.value = AiVoiceUiState.Success(
-                transcript = "বেবী",
-                addedExpenses = emptyList(),
-                spokenConfirmation = greeting,
-                actionBadge = "বেবী প্রস্তুত",
-                shouldKeepListening = true
-            )
-            voiceAnnouncer.speak(
-                message = greeting,
-                voiceName = settings.value.aiVoiceName,
-                onComplete = {
-                    if (showAiVoiceDialog.value) {
-                        _babyAutoListenTrigger.value += 1
-                    }
-                }
-            )
-        }
-    }
-
-    fun closeAiVoiceDialog() {
-        showAiVoiceDialog.value = false
-        voiceAnnouncer.stop()
-        _aiVoiceUiState.value = AiVoiceUiState.Idle
-    }
-
-    fun speakBengaliConfirmation(message: String) {
-        voiceAnnouncer.speak(message, voiceName = settings.value.aiVoiceName)
-    }
-
-    fun stopBabyVoice() {
-        voiceAnnouncer.stop()
-    }
-
-    fun resetAiVoiceState() {
-        _aiVoiceUiState.value = AiVoiceUiState.Idle
-    }
-
-    fun processAiVoiceAudio(audioBytes: ByteArray) {
-        viewModelScope.launch {
-            _aiVoiceUiState.value = AiVoiceUiState.Processing()
-            try {
-                val categories = repository.allCategories.first()
-                val snapshot = buildLiveAppSnapshotPrompt()
-                val result = aiExpenseParser.converseWithBaby(
-                    userText = null,
-                    audioBytes = audioBytes,
-                    history = _babyHistory.value,
-                    appSnapshotPrompt = snapshot,
-                    categories = categories,
-                    currencyCode = settings.value.currencyCode
-                )
-                handleBabyResult(result)
-            } catch (e: TimeoutCancellationException) {
-                Log.e(VM_TAG, "AI voice audio parsing timed out", e)
-                _aiVoiceUiState.value = AiVoiceUiState.Error(
-                    message = if (settings.value.language == "bn") {
-                        "AI সময়মতো উত্তর দিতে পারেনি। অনুগ্রহ করে আবার চেষ্টা করুন।"
-                    } else {
-                        "AI request timed out. Please try again."
-                    }
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(VM_TAG, "AI voice audio parsing failed", e)
-                _aiVoiceUiState.value = AiVoiceUiState.Error(
-                    message = e.localizedMessage ?: "Failed to understand audio."
-                )
-            }
-        }
-    }
-
-    fun processAiVoiceText(inputText: String) {
-        val trimmed = inputText.trim()
-        if (trimmed.isBlank()) return
-        viewModelScope.launch {
-            _aiVoiceUiState.value = AiVoiceUiState.Processing(transcript = trimmed)
-            try {
-                val categories = repository.allCategories.first()
-                val snapshot = buildLiveAppSnapshotPrompt()
-                val result = aiExpenseParser.converseWithBaby(
-                    userText = trimmed,
-                    audioBytes = null,
-                    history = _babyHistory.value,
-                    appSnapshotPrompt = snapshot,
-                    categories = categories,
-                    currencyCode = settings.value.currencyCode
-                )
-                handleBabyResult(result)
-            } catch (e: TimeoutCancellationException) {
-                Log.e(VM_TAG, "AI text parsing timed out", e)
-                _aiVoiceUiState.value = AiVoiceUiState.Error(
-                    message = if (settings.value.language == "bn") {
-                        "AI সময়মতো উত্তর দিতে পারেনি। অনুগ্রহ করে আবার চেষ্টা করুন।"
-                    } else {
-                        "AI request timed out. Please try again."
-                    },
-                    transcript = trimmed
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(VM_TAG, "AI text parsing failed", e)
-                _aiVoiceUiState.value = AiVoiceUiState.Error(
-                    message = e.localizedMessage ?: "Failed to parse message.",
-                    transcript = trimmed
-                )
-            }
-        }
-    }
-
-    suspend fun scanReceiptPhoto(photoPath: String): Result<ParsedExpenseItem> {
-        return try {
-            val bitmap = ReceiptImageHelper.loadBitmapForAi(photoPath)
-                ?: return Result.failure(IllegalStateException("Could not load photo for scanning."))
-            val categories = repository.allCategories.first()
-            val result = aiExpenseParser.parseFromReceiptBitmap(
-                bitmap = bitmap,
-                categories = categories,
-                currencyCode = settings.value.currencyCode
-            )
-            val firstItem = result.items.firstOrNull()
-            if (firstItem != null) {
-                Result.success(firstItem)
-            } else {
-                Result.failure(IllegalStateException("No expense total found on receipt."))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(VM_TAG, "Receipt scan failed", e)
-            Result.failure(e)
-        }
-    }
-
-    private suspend fun buildLiveAppSnapshotPrompt(): String {
-        val expenses = repository.allExpenses.first()
-        val budgets = repository.allBudgets.first()
-        val categories = repository.allCategories.first().associateBy { it.id }
-        val todayStr = AppFormatters.getTodayDate()
-        val monthPrefix = todayStr.take(7)
-
-        val todayTotal = expenses.filter { it.expenseDate == todayStr }.sumOf { it.amount }
-        val monthTotal = expenses.filter { it.expenseDate.startsWith(monthPrefix) }.sumOf { it.amount }
-        val recentLines = expenses.take(8).joinToString("; ") { exp ->
-            val cat = categories[exp.categoryId]?.nameBn ?: categories[exp.categoryId]?.name ?: exp.categoryId
-            "${exp.description} (${exp.amount} ${exp.currency}, $cat, ${exp.expenseDate})"
-        }.ifBlank { "No expenses yet" }
-
-        val budgetLines = budgets.joinToString("; ") { b ->
-            val label = if (b.budgetType == "monthly") "Monthly Overall" else (categories[b.categoryId]?.nameBn ?: "Category")
-            val spent = expenses.filter { e ->
-                e.expenseDate >= b.periodStart && e.expenseDate <= b.periodEnd &&
-                    (b.budgetType == "monthly" || e.categoryId == b.categoryId)
-            }.sumOf { it.amount }
-            "$label: spent $spent / ${b.amount}"
-        }.ifBlank { "No budgets configured" }
-
-        return """
-            Today: $todayStr
-            Currency: ${settings.value.currencyCode} (${settings.value.currencySymbol})
-            Current Tab: ${_currentTab.value}
-            App Language: ${settings.value.language}
-            Dark Mode: ${settings.value.isDarkMode}
-            Today Total: $todayTotal
-            This Month Total: $monthTotal
-            Active Budgets: $budgetLines
-            Recent Expenses: $recentLines
-        """.trimIndent()
-    }
-
-    private suspend fun handleBabyResult(result: BabyAssistantResult) {
-        val isBn = settings.value.language == "bn"
-        val savedExpenses = mutableListOf<ExpenseEntity>()
-        var actionBadge: String? = null
-        var overrideReply: String? = null
-
-        when (result.actionType) {
-            BabyActionType.ADD_EXPENSES -> {
-                if (result.expenses.isNotEmpty()) {
-                    val nowTime = AppFormatters.getCurrentTime()
-                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                    for (item in result.expenses) {
-                        val cal = Calendar.getInstance()
-                        cal.add(Calendar.DAY_OF_YEAR, item.dateOffsetDays)
-                        val dateStr = sdf.format(cal.time)
-                        val entity = ExpenseEntity(
-                            amount = item.amount,
-                            currency = settings.value.currencyCode,
-                            categoryId = item.categoryId,
-                            subcategoryId = item.subcategory,
-                            description = item.description,
-                            expenseDate = dateStr,
-                            expenseTime = nowTime,
-                            paymentMethod = item.paymentMethod,
-                            notes = item.notes
-                        )
-                        val newId = repository.insertExpense(entity)
-                        savedExpenses.add(entity.copy(id = newId))
-                    }
-                    val totalAdded = savedExpenses.sumOf { it.amount }
-                    val sym = settings.value.currencySymbol
-                    if (settings.value.notificationsEnabled) {
-                        repository.insertNotificationIfNew(
-                            title = if (isBn) "বেবী AI খরচ যোগ করেছে" else "Expense Added by Baby AI",
-                            message = "${savedExpenses.size}টি খরচ (${AppFormatters.formatAmount(totalAdded, sym, showDecimals = false)}): ${savedExpenses.joinToString(", ") { it.description }}",
-                            type = "ai_expense"
-                        )
-                    }
-                    checkBudgetThresholdsAndNotify()
-                    scheduleAutoBackup()
-                    actionBadge = "${savedExpenses.size}টি খরচ যোগ হয়েছে"
-                }
-            }
-
-            BabyActionType.DELETE_LAST_EXPENSE -> {
-                val latest = allExpenses.value.firstOrNull()
-                if (latest != null) {
-                    repository.deleteExpenseById(latest.id)
-                    if (latest.photoPath != null && allExpenses.value.none { it.id != latest.id && it.photoPath == latest.photoPath }) {
-                        ReceiptImageHelper.deleteReceiptFile(latest.photoPath)
-                    }
-                    scheduleAutoBackup()
-                    val amtStr = BengaliVoiceAnnouncer.formatAmountBengali(latest.amount, latest.currency)
-                    overrideReply = "আরে বস, '${latest.description}' ($amtStr) ডিলিট করে দিয়েছি! আর কিছু ঠিক করবো?"
-                    actionBadge = "খরচ ডিলিট হয়েছে"
-                } else {
-                    overrideReply = "বস, এখন ডিলিট করার মতো কোনো খরচ নেই! নতুন কিছু অ্যাড করবো?"
-                }
-            }
-
-            BabyActionType.ADD_BUDGET -> {
-                val bCmd = result.budget
-                if (bCmd != null && bCmd.amount > 0) {
-                    val cal = Calendar.getInstance()
-                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                    cal.set(Calendar.DAY_OF_MONTH, 1)
-                    val startStr = sdf.format(cal.time)
-                    cal.set(Calendar.DAY_OF_MONTH, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
-                    val endStr = sdf.format(cal.time)
-                    repository.insertBudget(
-                        BudgetEntity(
-                            budgetType = bCmd.budgetType,
-                            categoryId = bCmd.categoryId,
-                            amount = bCmd.amount,
-                            periodStart = startStr,
-                            periodEnd = endStr,
-                            warningThreshold = bCmd.warningThreshold
-                        )
-                    )
-                    checkBudgetThresholdsAndNotify()
-                    scheduleAutoBackup()
-                    actionBadge = "বাজেট সেট হয়েছে"
-                }
-            }
-
-            BabyActionType.ADD_CATEGORY -> {
-                val cCmd = result.category
-                if (cCmd != null) {
-                    val catId = "cat_custom_${System.currentTimeMillis()}"
-                    repository.insertCategory(
-                        CategoryEntity(
-                            id = catId,
-                            name = cCmd.name,
-                            nameBn = cCmd.nameBn,
-                            icon = "Tag",
-                            colorHex = "#10B981",
-                            subcategoriesJson = "",
-                            isDefault = false
-                        )
-                    )
-                    actionBadge = "ক্যাটাগরি তৈরি: ${cCmd.nameBn}"
-                }
-            }
-
-            BabyActionType.ADD_RECURRING -> {
-                val rCmd = result.recurring
-                if (rCmd != null && rCmd.amount > 0) {
-                    repository.insertRecurring(
-                        RecurringEntity(
-                            title = rCmd.title,
-                            amount = rCmd.amount,
-                            categoryId = rCmd.categoryId,
-                            paymentMethod = rCmd.paymentMethod,
-                            frequency = rCmd.frequency,
-                            dayOfMonth = rCmd.dayOfMonth,
-                            notes = "Added via Baby AI"
-                        )
-                    )
-                    actionBadge = "নিয়মিত খরচ যোগ হয়েছে"
-                }
-            }
-
-            BabyActionType.NAVIGATE_TAB -> {
-                val dest = result.targetTab?.lowercase()
-                val validTabs = setOf("dashboard", "transactions", "budgets", "reports", "categories", "recurring", "settings")
-                if (dest != null && dest in validTabs) {
-                    setTab(dest)
-                    actionBadge = "পেজ: $dest"
-                }
-            }
-
-            BabyActionType.SET_THEME -> {
-                when (result.themeMode?.lowercase()) {
-                    "light" -> setTheme(isDark = false, isSystem = false)
-                    "system" -> setTheme(isDark = settings.value.isDarkMode, isSystem = true)
-                    else -> setTheme(isDark = true, isSystem = false)
-                }
-                actionBadge = "থিম আপডেট হয়েছে"
-            }
-
-            BabyActionType.SET_LANGUAGE -> {
-                val code = result.languageCode?.lowercase()
-                if (code in setOf("bn", "en", "hi")) {
-                    setLanguage(code!!)
-                    actionBadge = "ভাষা পরিবর্তন হয়েছে"
-                }
-            }
-
-            BabyActionType.BACKUP_CLOUD -> {
-                if (authManager.currentUser() != null) {
-                    backupToCloud()
-                    actionBadge = "ক্লাউড ব্যাকআপ চালু"
-                } else {
-                    setTab("settings")
-                    overrideReply = "বস, জিমেইল ব্যাকআপ নিতে আগে সেটিংস থেকে গুগল সাইন-ইন করে নাও! আমি সেটিংস খুলে দিয়েছি।"
-                }
-            }
-
-            BabyActionType.CONVERSATION_ONLY -> Unit
-        }
-
-        val combinedReply = (overrideReply ?: buildString {
-            append(result.replyText.trim())
-            val q = result.followUpQuestion?.trim()
-            if (!q.isNullOrBlank() && !result.replyText.contains(q, ignoreCase = true)) {
-                append(" ")
-                append(q)
-            }
-        }).trim()
-
-        val updatedHistory = _babyHistory.value.toMutableList().apply {
-            if (result.transcript.isNotBlank()) {
-                add(BabyConversationTurn(isUser = true, text = result.transcript))
-            }
-            add(BabyConversationTurn(isUser = false, text = combinedReply))
-        }.takeLast(12)
-        _babyHistory.value = updatedHistory
-
-        _aiVoiceUiState.value = AiVoiceUiState.Success(
-            transcript = result.transcript,
-            addedExpenses = savedExpenses,
-            spokenConfirmation = combinedReply,
-            actionBadge = actionBadge,
-            shouldKeepListening = result.shouldKeepListening
-        )
-
-        if (settings.value.voiceFeedbackEnabled) {
-            voiceAnnouncer.speak(
-                message = combinedReply,
-                voiceName = settings.value.aiVoiceName,
-                onComplete = {
-                    if (result.shouldKeepListening && showAiVoiceDialog.value) {
-                        _babyAutoListenTrigger.value += 1
-                    }
-                }
-            )
         }
     }
 
@@ -710,12 +368,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.updateCategory(cat)
             } else {
                 repository.insertCategory(cat)
-                if (settings.value.voiceFeedbackEnabled) {
-                    voiceAnnouncer.speak(
-                        message = BengaliVoiceAnnouncer.buildCategoryAddedMessage(cat.nameBn),
-                        voiceName = settings.value.aiVoiceName
-                    )
-                }
             }
         }
     }
@@ -756,18 +408,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.updateBudget(b)
             } else {
                 repository.insertBudget(b)
-                if (settings.value.voiceFeedbackEnabled) {
-                    val catBn = categoryId?.let { cid -> allCategories.value.find { it.id == cid }?.nameBn }
-                    voiceAnnouncer.speak(
-                        message = BengaliVoiceAnnouncer.buildBudgetAddedMessage(
-                            budgetType = budgetType,
-                            categoryNameBn = catBn,
-                            amount = amount,
-                            currencyCode = settings.value.currencyCode
-                        ),
-                        voiceName = settings.value.aiVoiceName
-                    )
-                }
             }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
@@ -807,16 +447,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 repository.updateRecurring(r)
             } else {
                 repository.insertRecurring(r)
-                if (settings.value.voiceFeedbackEnabled) {
-                    voiceAnnouncer.speak(
-                        message = BengaliVoiceAnnouncer.buildRecurringAddedMessage(
-                            title = title,
-                            amount = amount,
-                            currencyCode = settings.value.currencyCode
-                        ),
-                        voiceName = settings.value.aiVoiceName
-                    )
-                }
             }
         }
     }
@@ -829,18 +459,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 currentTimeStr = AppFormatters.getCurrentTime(),
                 currencyCode = settings.value.currencyCode
             )
-            if (settings.value.voiceFeedbackEnabled) {
-                val catBn = allCategories.value.find { it.id == item.categoryId }?.nameBn
-                voiceAnnouncer.speak(
-                    message = BengaliVoiceAnnouncer.buildExpenseAddedMessage(
-                        description = item.title,
-                        categoryNameBn = catBn,
-                        amount = item.amount,
-                        currencyCode = settings.value.currencyCode
-                    ),
-                    voiceName = settings.value.aiVoiceName
-                )
-            }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
         }
@@ -991,32 +609,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         userPreferences.updateLanguage(lang)
     }
 
-    fun setVoiceFeedbackEnabled(enabled: Boolean) {
-        userPreferences.updateVoiceFeedbackEnabled(enabled)
-        if (!enabled) {
-            voiceAnnouncer.stop()
-        } else {
-            voiceAnnouncer.warmUp()
-        }
-    }
-
-    fun setAiVoiceName(voiceName: String) {
-        userPreferences.updateAiVoiceName(voiceName)
-        if (settings.value.voiceFeedbackEnabled) {
-            voiceAnnouncer.speak(
-                message = "আরে বস, আমি বেবী! এখন থেকে এই ভয়েসে তোমার সাথে কথা বলবো।",
-                voiceName = voiceName
-            )
-        }
-    }
-
-    fun testVoiceFeedback() {
-        voiceAnnouncer.speak(
-            message = "আরে বস, আমি বেবী! আজকে কী খরচ অ্যাড করবো নাকি কোনো হিসাব বলবো?",
-            voiceName = settings.value.aiVoiceName
-        )
-    }
-
     fun setTheme(isDark: Boolean, isSystem: Boolean) {
         userPreferences.updateTheme(isDark, isSystem)
     }
@@ -1035,8 +627,515 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     fun wipeAllData() {
         viewModelScope.launch {
             repository.clearAllData()
+            clearAiMemory()
             scheduleAutoBackup()
         }
+    }
+
+    // AI API Connection (Automatic Google AI via Firebase AI Logic + Manual API Key Fallback)
+    fun connectAiAutomatically(
+        forceRefreshAppCheck: Boolean = false,
+        preferAutoGoogleAi: Boolean = false
+    ) {
+        lastAutoConnectAttemptMs = System.currentTimeMillis()
+        aiConnectJob?.cancel()
+        aiConnectJob = viewModelScope.launch {
+            if (preferAutoGoogleAi && settings.value.manualAiApiKey.isNotBlank()) {
+                userPreferences.updateManualAiApiKey("")
+            }
+            val savedManualKey = if (preferAutoGoogleAi) "" else settings.value.manualAiApiKey.trim()
+            _aiConnectionState.value = _aiConnectionState.value.copy(
+                isConnecting = true,
+                errorMessage = null
+            )
+
+            // 1. If a manual key was previously saved, try it first; if it fails, auto-fallback to Google AI.
+            if (savedManualKey.isNotEmpty()) {
+                val manualResult = aiFriendService.verifyConnection(savedManualKey)
+                if (manualResult.isSuccess) {
+                    _aiConnectionState.value = AiConnectionUiState(
+                        isConnected = true,
+                        isConnecting = false,
+                        isManualMode = true,
+                        sourceLabel = manualResult.getOrDefault("Manual API"),
+                        errorMessage = null
+                    )
+                    return@launch
+                }
+            }
+
+            // 2. Automatic Google AI connection (AI Studio / Firebase AI Logic) with smooth warm-up retries.
+            val retryDelaysMs = listOf(0L, 1_800L, 3_500L)
+            var lastError: Throwable? = null
+
+            for ((attemptIndex, backoffMs) in retryDelaysMs.withIndex()) {
+                if (backoffMs > 0L) {
+                    delay(backoffMs)
+                }
+                val shouldForceRefresh = forceRefreshAppCheck || attemptIndex > 0
+                val tokenResult = fetchAppCheckToken(forceRefresh = shouldForceRefresh)
+                if (tokenResult.isFailure) {
+                    lastError = tokenResult.exceptionOrNull()
+                    if (attemptIndex == 0) {
+                        recoverAppCheckOnInvalidToken(appContext)
+                        continue
+                    }
+                }
+
+                val verifyResult = aiFriendService.verifyConnection("")
+                if (verifyResult.isSuccess) {
+                    if (savedManualKey.isNotEmpty()) {
+                        userPreferences.updateManualAiApiKey("")
+                    }
+                    _aiConnectionState.value = AiConnectionUiState(
+                        isConnected = true,
+                        isConnecting = false,
+                        isManualMode = false,
+                        sourceLabel = verifyResult.getOrDefault("Google AI (Auto)"),
+                        errorMessage = null
+                    )
+                    return@launch
+                }
+
+                lastError = verifyResult.exceptionOrNull()
+                if (isAppCheckErrorMessage(lastError?.message)) {
+                    recoverAppCheckOnInvalidToken(appContext)
+                }
+            }
+
+            val rawMsg = lastError?.localizedMessage ?: "Connection failed"
+            val isAppCheckErr = isAppCheckErrorMessage(rawMsg)
+            val friendlyMsg = if (isAppCheckErr) {
+                "$rawMsg — নিচে আপনার Gemini API Key দিয়ে ম্যানুয়ালি কানেক্ট করতে পারেন।"
+            } else {
+                rawMsg
+            }
+            _aiConnectionState.value = AiConnectionUiState(
+                isConnected = false,
+                isConnecting = false,
+                isManualMode = false,
+                sourceLabel = "",
+                errorMessage = friendlyMsg
+            )
+        }
+    }
+
+    fun connectManualAiApiKey(rawKey: String) {
+        val cleanKey = rawKey.trim()
+        if (cleanKey.isBlank()) {
+            _aiConnectionState.value = _aiConnectionState.value.copy(
+                errorMessage = "অনুগ্রহ করে সঠিক Gemini API Key দিন"
+            )
+            return
+        }
+        aiConnectJob?.cancel()
+        aiConnectJob = viewModelScope.launch {
+            _aiConnectionState.value = _aiConnectionState.value.copy(
+                isConnecting = true,
+                errorMessage = null
+            )
+            val result = aiFriendService.verifyConnection(cleanKey)
+            result.fold(
+                onSuccess = { label ->
+                    userPreferences.updateManualAiApiKey(cleanKey)
+                    _aiConnectionState.value = AiConnectionUiState(
+                        isConnected = true,
+                        isConnecting = false,
+                        isManualMode = true,
+                        sourceLabel = label,
+                        errorMessage = null
+                    )
+                },
+                onFailure = { err ->
+                    _aiConnectionState.value = _aiConnectionState.value.copy(
+                        isConnected = false,
+                        isConnecting = false,
+                        errorMessage = "API Key ভেরিফাই হয়নি: ${err.localizedMessage ?: "সঠিক Key দিন"}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearManualAiApiKey() {
+        userPreferences.updateManualAiApiKey("")
+        connectAiAutomatically()
+    }
+
+    // AI Friend, Persistent Memory & Multi-Voice Actions
+    fun openAiFriendDialog() {
+        showAiFriendDialog.value = true
+        voiceEngine.clearError()
+        val current = _aiFriendUiState.value
+        _aiFriendUiState.value = current.copy(
+            errorMessage = null,
+            liveUserTranscript = "",
+            autoListenNonce = current.autoListenNonce + 1
+        )
+        if (!_aiConnectionState.value.isConnected && !_aiConnectionState.value.isConnecting) {
+            connectAiAutomatically()
+        }
+    }
+
+    fun closeAiFriendDialog() {
+        showAiFriendDialog.value = false
+        voiceEngine.stop()
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(
+            isListening = false,
+            liveUserTranscript = ""
+        )
+    }
+
+    fun setAiListening(listening: Boolean) {
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(isListening = listening)
+    }
+
+    fun updateLiveUserTranscript(partial: String) {
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(liveUserTranscript = partial)
+    }
+
+    fun stopAiVoice() {
+        voiceEngine.stop()
+    }
+
+    fun clearAiError() {
+        voiceEngine.clearError()
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(errorMessage = null)
+    }
+
+    fun setVoiceFeedbackEnabled(enabled: Boolean) {
+        userPreferences.updateVoiceFeedbackEnabled(enabled)
+        if (!enabled) voiceEngine.stop()
+    }
+
+    fun setAiVoiceName(voiceId: String) {
+        userPreferences.updateAiVoiceName(voiceId)
+    }
+
+    fun previewAiVoice(voiceId: String) {
+        val voice = AiVoiceCatalog.findById(voiceId)
+        voiceEngine.speak(
+            text = voice.sampleLineBn,
+            voiceId = voice.id,
+            styleHint = "warm friendly cheerful Bengali human greeting speaking to boss",
+            manualApiKey = settings.value.manualAiApiKey
+        )
+    }
+
+    fun replayAiMessage(text: String, emotion: String = "warm") {
+        val voiceId = settings.value.aiVoiceName
+        voiceEngine.speak(
+            text = text,
+            voiceId = voiceId,
+            styleHint = emotionToStyleHint(emotion),
+            manualApiKey = settings.value.manualAiApiKey
+        )
+    }
+
+    fun removeLearnedFact(fact: String) {
+        val updated = aiMemoryStore.removeFact(_aiFriendUiState.value.learnedFacts, fact)
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(learnedFacts = updated)
+    }
+
+    fun clearAiMemory() {
+        aiMemoryStore.clearAll()
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(
+            conversationHistory = emptyList(),
+            learnedFacts = emptyList(),
+            currentEmotion = "warm"
+        )
+    }
+
+    fun sendAiFriendMessage(rawMessage: String) {
+        val userText = rawMessage.trim()
+        if (userText.isEmpty()) return
+
+        voiceEngine.stop()
+        aiChatJob?.cancel()
+
+        val userTurn = AiChatTurn(isUser = true, text = userText)
+        val updatedHistory = (_aiFriendUiState.value.conversationHistory + userTurn).takeLast(48)
+        aiMemoryStore.saveHistory(updatedHistory)
+
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(
+            isThinking = true,
+            isListening = false,
+            liveUserTranscript = "",
+            errorMessage = null,
+            conversationHistory = updatedHistory
+        )
+
+        aiChatJob = viewModelScope.launch {
+            val currentSettings = settings.value
+            val activeVoice = AiVoiceCatalog.findById(currentSettings.aiVoiceName)
+            val expenses = repository.allExpenses.first()
+            val categories = repository.allCategories.first()
+            val budgets = repository.allBudgets.first()
+            val currentFacts = _aiFriendUiState.value.learnedFacts
+
+            var result = aiFriendService.chat(
+                userMessage = userText,
+                voicePersonaGender = activeVoice.gender.key,
+                voicePersonaName = activeVoice.displayNameBn,
+                todayDate = AppFormatters.getTodayDate(),
+                currencySymbol = currentSettings.currencySymbol,
+                currencyCode = currentSettings.currencyCode,
+                categories = categories,
+                expenses = expenses,
+                budgets = budgets,
+                history = updatedHistory.dropLast(1),
+                learnedFacts = currentFacts,
+                manualApiKey = currentSettings.manualAiApiKey
+            )
+
+            if (result.isFailure &&
+                currentSettings.manualAiApiKey.isBlank() &&
+                isAppCheckErrorMessage(result.exceptionOrNull()?.message)
+            ) {
+                recoverAppCheckOnInvalidToken(appContext)
+                fetchAppCheckToken(forceRefresh = true)
+                result = aiFriendService.chat(
+                    userMessage = userText,
+                    voicePersonaGender = activeVoice.gender.key,
+                    voicePersonaName = activeVoice.displayNameBn,
+                    todayDate = AppFormatters.getTodayDate(),
+                    currencySymbol = currentSettings.currencySymbol,
+                    currencyCode = currentSettings.currencyCode,
+                    categories = categories,
+                    expenses = expenses,
+                    budgets = budgets,
+                    history = updatedHistory.dropLast(1),
+                    learnedFacts = currentFacts,
+                    manualApiKey = ""
+                )
+            }
+
+            result.fold(
+                onSuccess = { response ->
+                    if (!_aiConnectionState.value.isConnected) {
+                        _aiConnectionState.value = _aiConnectionState.value.copy(
+                            isConnected = true,
+                            isConnecting = false,
+                            isManualMode = currentSettings.manualAiApiKey.isNotBlank(),
+                            sourceLabel = if (currentSettings.manualAiApiKey.isNotBlank()) "Manual API" else "Firebase AI Logic",
+                            errorMessage = null
+                        )
+                    }
+                    val mergedFacts = aiMemoryStore.mergeLearnedFacts(currentFacts, response.learnedFacts)
+                    val actionBadge = executeAiAction(response, categories, expenses, currentSettings.currencySymbol)
+
+                    val aiTurn = AiChatTurn(
+                        isUser = false,
+                        text = response.replyText,
+                        emotion = response.detectedEmotion,
+                        actionBadge = actionBadge
+                    )
+                    val finalHistory = (_aiFriendUiState.value.conversationHistory + aiTurn).takeLast(48)
+                    aiMemoryStore.saveHistory(finalHistory, response.detectedEmotion)
+
+                    _aiFriendUiState.value = _aiFriendUiState.value.copy(
+                        isThinking = false,
+                        currentEmotion = response.detectedEmotion,
+                        conversationHistory = finalHistory,
+                        learnedFacts = mergedFacts,
+                        errorMessage = null
+                    )
+
+                    if (settings.value.voiceFeedbackEnabled) {
+                        voiceEngine.speak(
+                            text = response.replyText,
+                            voiceId = activeVoice.id,
+                            styleHint = response.voiceStyleHint,
+                            manualApiKey = currentSettings.manualAiApiKey,
+                            onComplete = {
+                                if (showAiFriendDialog.value && response.shouldKeepListening) {
+                                    _aiFriendUiState.value = _aiFriendUiState.value.copy(
+                                        autoListenNonce = _aiFriendUiState.value.autoListenNonce + 1
+                                    )
+                                }
+                            }
+                        )
+                    } else if (showAiFriendDialog.value && response.shouldKeepListening) {
+                        _aiFriendUiState.value = _aiFriendUiState.value.copy(
+                            autoListenNonce = _aiFriendUiState.value.autoListenNonce + 1
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    Log.e(VM_TAG, "AI Friend error", err)
+                    _aiConnectionState.value = _aiConnectionState.value.copy(
+                        isConnected = false,
+                        isConnecting = false,
+                        errorMessage = err.localizedMessage
+                    )
+                    _aiFriendUiState.value = _aiFriendUiState.value.copy(
+                        isThinking = false,
+                        errorMessage = "বস, কানেক্ট করা যায়নি: ${err.localizedMessage ?: "নেটওয়ার্ক চেক করুন বা সেটিংস থেকে Connect চাপুন"}"
+                    )
+                }
+            )
+        }
+    }
+
+    private suspend fun executeAiAction(
+        response: AiFriendResponse,
+        categories: List<CategoryEntity>,
+        expenses: List<ExpenseEntity>,
+        currencySymbol: String
+    ): String? {
+        return when (response.actionType) {
+            "ADD_EXPENSES" -> {
+                if (response.expenses.isEmpty()) return null
+                val today = AppFormatters.getTodayDate()
+                val nowTime = AppFormatters.getCurrentTime()
+                val validCategoryIds = categories.map { it.id }.toSet()
+                var totalAdded = 0.0
+                for (item in response.expenses) {
+                    val safeCatId = if (item.categoryId in validCategoryIds) item.categoryId else "other"
+                    val expDate = item.expenseDate?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: today
+                    repository.insertExpense(
+                        ExpenseEntity(
+                            amount = item.amount,
+                            currency = settings.value.currencyCode,
+                            categoryId = safeCatId,
+                            subcategoryId = null,
+                            description = item.description,
+                            expenseDate = expDate,
+                            expenseTime = nowTime,
+                            paymentMethod = item.paymentMethod.ifBlank { "Cash" },
+                            notes = item.notes
+                        )
+                    )
+                    totalAdded += item.amount
+                }
+                checkBudgetThresholdsAndNotify()
+                scheduleAutoBackup()
+                "সেভ হয়েছে: ${response.expenses.size}টি খরচ ($currencySymbol${totalAdded.toInt()})"
+            }
+
+            "DELETE_LAST_EXPENSE" -> {
+                val latest = expenses.firstOrNull() ?: return null
+                repository.deleteExpenseById(latest.id)
+                scheduleAutoBackup()
+                "মুছে ফেলা হয়েছে: ${latest.description} ($currencySymbol${latest.amount.toInt()})"
+            }
+
+            "ADD_BUDGET" -> {
+                val b = response.budget ?: return null
+                val bounds = AppFormatters.getDateBounds("this_month")
+                repository.insertBudget(
+                    BudgetEntity(
+                        budgetType = if (b.budgetType == "category" && !b.categoryId.isNullOrBlank()) "category" else "monthly",
+                        categoryId = if (b.budgetType == "category") b.categoryId else null,
+                        amount = b.amount,
+                        periodStart = bounds.startDate,
+                        periodEnd = bounds.endDate,
+                        warningThreshold = 80
+                    )
+                )
+                checkBudgetThresholdsAndNotify()
+                scheduleAutoBackup()
+                "বাজেট সেট হয়েছে: $currencySymbol${b.amount.toInt()}"
+            }
+
+            "ADD_CATEGORY" -> {
+                val c = response.category ?: return null
+                val slug = "custom_${System.currentTimeMillis()}"
+                repository.insertCategory(
+                    CategoryEntity(
+                        id = slug,
+                        name = c.name,
+                        nameBn = c.nameBn,
+                        icon = "Category",
+                        colorHex = c.colorHex,
+                        subcategoriesJson = "[]",
+                        isDefault = false
+                    )
+                )
+                "নতুন ক্যাটাগরি: ${c.nameBn}"
+            }
+
+            "ADD_RECURRING" -> {
+                val r = response.recurring ?: return null
+                repository.insertRecurring(
+                    RecurringEntity(
+                        title = r.title,
+                        amount = r.amount,
+                        categoryId = r.categoryId,
+                        paymentMethod = "Bank Transfer",
+                        frequency = "monthly",
+                        dayOfMonth = r.dayOfMonth,
+                        notes = null
+                    )
+                )
+                "নিয়মিত বিল যোগ হয়েছে: ${r.title}"
+            }
+
+            "NAVIGATE_TAB" -> {
+                val tab = response.targetTab?.lowercase() ?: return null
+                val allowed = setOf("dashboard", "transactions", "reports", "budgets", "categories", "recurring", "settings")
+                if (tab in allowed) {
+                    setTab(tab)
+                    "খোলা হয়েছে: $tab"
+                } else null
+            }
+
+            "SET_THEME" -> {
+                when (response.themeMode?.lowercase()) {
+                    "dark" -> {
+                        setTheme(isDark = true, isSystem = false)
+                        "ডার্ক মোড চালু হয়েছে"
+                    }
+                    "light" -> {
+                        setTheme(isDark = false, isSystem = false)
+                        "লাইট মোড চালু হয়েছে"
+                    }
+                    else -> null
+                }
+            }
+
+            "SET_LANGUAGE" -> {
+                val lang = response.languageCode?.lowercase()
+                if (lang in setOf("bn", "en", "hi")) {
+                    setLanguage(lang!!)
+                    "ভাষা বদলানো হয়েছে"
+                } else null
+            }
+
+            "BACKUP_CLOUD" -> {
+                if (authManager.currentUser() != null) {
+                    backupToCloud()
+                    "ক্লাউড ব্যাকআপ শুরু হয়েছে"
+                } else {
+                    "ক্লাউড ব্যাকআপের জন্য সেটিংস থেকে জিমেইল লগইন করুন"
+                }
+            }
+
+            else -> null
+        }
+    }
+
+    private fun emotionToStyleHint(emotion: String): String = when (emotion) {
+        "happy" -> "warm joyful Bengali companion smiling naturally while speaking to boss"
+        "excited" -> "energetic excited Bengali companion speaking cheerfully to boss"
+        "caring" -> "soft empathetic gentle caring Bengali companion reassuring boss"
+        "supportive" -> "reassuring calm supportive Bengali companion talking to boss"
+        "playful" -> "lighthearted humorous playful Bengali companion chatting with boss"
+        "calm" -> "relaxed peaceful soothing Bengali companion talking to boss"
+        else -> "warm natural affectionate Bengali companion speaking to boss"
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        networkCallback?.let { cb ->
+            try {
+                val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.unregisterNetworkCallback(cb)
+            } catch (_: Exception) {
+            }
+        }
+        networkCallback = null
+        voiceEngine.shutdown()
     }
 
     // Google Sign-In & Cloud Backup Actions
@@ -1115,6 +1214,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                         statusMessage = msg,
                         isError = false
                     )
+                    connectAiAutomatically()
                 },
                 onFailure = { error ->
                     val isCancelled = error.message == "Sign-in cancelled"
@@ -1230,10 +1330,5 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearAuthMessages() {
         _authUiState.value = _authUiState.value.copy(statusMessage = null, isError = false)
-    }
-
-    override fun onCleared() {
-        voiceAnnouncer.shutdown()
-        super.onCleared()
     }
 }

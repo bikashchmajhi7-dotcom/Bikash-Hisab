@@ -1,22 +1,18 @@
 package com.example
 
 import android.content.Context
-import android.content.Intent
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.local.BudgetEntity
 import com.example.data.local.ExpenseEntity
-import com.example.data.remote.configureAppCheck
 import com.example.data.repository.ExpenseRepository
 import com.example.util.AppFormatters
-import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,8 +35,6 @@ class ExampleRobolectricTest {
             .allowMainThreadQueries()
             .build()
         repository = ExpenseRepository(db)
-        context.getSharedPreferences("bikash_appcheck_meta", Context.MODE_PRIVATE)
-            .edit().clear().commit()
     }
 
     @After
@@ -52,45 +46,6 @@ class ExampleRobolectricTest {
     fun `read string from context`() {
         val appName = context.getString(R.string.app_name)
         assertEquals("Bikash Hisab", appName)
-    }
-
-    @Test
-    fun `configureAppCheck clears stale debug token when launched standalone`() {
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
-        }
-        val persistenceKey = FirebaseApp.getInstance().persistenceKey
-        val debugPrefs = context.getSharedPreferences(
-            "com.google.firebase.appcheck.debug.store.$persistenceKey",
-            Context.MODE_PRIVATE
-        )
-        debugPrefs.edit()
-            .putString("com.google.firebase.appcheck.debug.DEBUG_SECRET", "stale-random-uuid")
-            .commit()
-
-        configureAppCheck(context, Intent())
-
-        assertNull(debugPrefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null))
-    }
-
-    @Test
-    fun `configureAppCheck persists harness debug token synchronously`() {
-        val expectedToken = "11111111-2222-3333-4444-555555555555"
-        val launchIntent = Intent().putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", expectedToken)
-
-        configureAppCheck(context, launchIntent)
-
-        val persistenceKey = FirebaseApp.getInstance().persistenceKey
-        val debugPrefs = context.getSharedPreferences(
-            "com.google.firebase.appcheck.debug.store.$persistenceKey",
-            Context.MODE_PRIVATE
-        )
-        val metaPrefs = context.getSharedPreferences("bikash_appcheck_meta", Context.MODE_PRIVATE)
-        assertEquals(
-            expectedToken,
-            debugPrefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null)
-        )
-        assertTrue(metaPrefs.getBoolean("has_intent_debug_token", false))
     }
 
     @Test
@@ -161,45 +116,6 @@ class ExampleRobolectricTest {
     fun `AppStrings language_setting omits parenthesis suffix`() {
         assertEquals("App Language", com.example.util.AppStrings.t("language_setting", "en"))
         assertEquals("অ্যাপের ভাষা পরিবর্তন", com.example.util.AppStrings.t("language_setting", "bn"))
-    }
-
-    @Test
-    fun `BengaliVoiceAnnouncer builds natural Bengali Boss confirmation phrases`() {
-        val single = com.example.util.BengaliVoiceAnnouncer.buildExpenseAddedMessage(
-            description = "দুপুরের খাবার",
-            categoryNameBn = "খাবার",
-            amount = 150.0,
-            currencyCode = "INR"
-        )
-        assertEquals("আরে বস, দুপুরের খাবার, ১৫০ টাকা অ্যাড করে দিয়েছি!", single)
-
-        val defaultPlaceholder = com.example.util.BengaliVoiceAnnouncer.buildExpenseAddedMessage(
-            description = "Daily Expense",
-            categoryNameBn = "যাতায়াত",
-            amount = 80.0,
-            currencyCode = "BDT"
-        )
-        assertEquals("আরে বস, যাতায়াত, ৮০ টাকা অ্যাড করে দিয়েছি!", defaultPlaceholder)
-
-        val multi = com.example.util.BengaliVoiceAnnouncer.buildMultipleExpensesAddedMessage(
-            items = listOf("চা" to 30.0, "নাশতা" to 120.0),
-            currencyCode = "BDT"
-        )
-        assertEquals("আরে বস, চা ৩০ টাকা, নাশতা ১২০ টাকা, মোট ১৫০ টাকা অ্যাড করে দিয়েছি!", multi)
-
-        val budget = com.example.util.BengaliVoiceAnnouncer.buildBudgetAddedMessage(
-            budgetType = "monthly",
-            categoryNameBn = null,
-            amount = 5000.0,
-            currencyCode = "INR"
-        )
-        assertEquals("আরে বস, মাসিক বাজেট ৫০০০ টাকা অ্যাড করে দিয়েছি!", budget)
-
-        val category = com.example.util.BengaliVoiceAnnouncer.buildCategoryAddedMessage("চিকিৎসা")
-        assertEquals("আরে বস, নতুন ক্যাটাগরি চিকিৎসা অ্যাড করে দিয়েছি!", category)
-
-        val recurring = com.example.util.BengaliVoiceAnnouncer.buildRecurringAddedMessage("বাসা ভাড়া", 12000.0, "BDT")
-        assertEquals("আরে বস, নিয়মিত খরচ বাসা ভাড়া, ১২০০০ টাকা অ্যাড করে দিয়েছি!", recurring)
     }
 }
 

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.CurrencyRupee
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.LocalAtm
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Photo
@@ -108,7 +106,6 @@ fun DashboardScreen(
     onDuplicateExpense: (ExpenseEntity) -> Unit,
     onDeleteExpense: (ExpenseEntity) -> Unit,
     onNavigateToTab: (String) -> Unit,
-    onOpenAiVoice: () -> Unit = {},
     onViewPhoto: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -298,7 +295,7 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
+                                    imageVector = Icons.Default.CalendarToday,
                                     contentDescription = null,
                                     tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
                                     modifier = Modifier.size(13.dp)
@@ -397,10 +394,10 @@ fun DashboardScreen(
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        // Action Buttons: ⊕ Record Expense, AI Voice & Full Report ➔
+                        // Action Buttons: ⊕ Record Expense & Full Report ➔
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
                                 onClick = onOpenAddExpense,
@@ -416,49 +413,18 @@ fun DashboardScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier.size(17.dp),
                                         tint = Color(0xFF062322)
                                     )
                                     Text(
-                                        text = "Record",
+                                        text = "Record Expense",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = Color(0xFF062322)
-                                    )
-                                }
-                            }
-
-                            Button(
-                                onClick = onOpenAiVoice,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF06B6D4),
-                                    contentColor = Color(0xFF062322)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1.05f)
-                                    .height(44.dp)
-                                    .testTag("hero_ai_voice_btn")
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Mic,
-                                        contentDescription = "AI Voice Expense",
-                                        modifier = Modifier.size(15.dp),
-                                        tint = Color(0xFF062322)
-                                    )
-                                    Text(
-                                        text = "AI Voice",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
                                         color = Color(0xFF062322)
                                     )
                                 }
@@ -478,18 +444,18 @@ fun DashboardScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
-                                        text = "Report",
+                                        text = "Full Report",
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         color = textPrimary
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                         contentDescription = null,
-                                        modifier = Modifier.size(13.dp),
+                                        modifier = Modifier.size(14.dp),
                                         tint = textPrimary
                                     )
                                 }
