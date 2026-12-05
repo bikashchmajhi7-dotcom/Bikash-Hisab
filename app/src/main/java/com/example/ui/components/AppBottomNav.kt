@@ -47,9 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,6 +62,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MintPrimary
@@ -66,7 +72,80 @@ import com.example.ui.theme.TealSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val AI_HOLD_DELAY_MS = 50L
+private const val AI_HOLD_DELAY_MS = 300L
+private val DOCK_TOP_CORNER_RADIUS = 20.dp
+private val DOCK_NOTCH_HALF_WIDTH = 48.dp
+private val DOCK_NOTCH_DEPTH = 36.5.dp
+
+/**
+ * Traces the top edge of the liquid-glass dock: rounded top-left corner, smooth U-shaped
+ * cradle cutout in the center for the AI orb, and rounded top-right corner.
+ */
+private fun Path.traceNotchedTopEdge(
+    width: Float,
+    topY: Float,
+    cornerRadius: Float,
+    notchHalfWidth: Float,
+    notchDepth: Float
+) {
+    val cx = width / 2f
+    val safeCorner = cornerRadius.coerceAtMost(width * 0.2f)
+    val safeHalf = notchHalfWidth.coerceAtMost((cx - safeCorner - 8f).coerceAtLeast(24f))
+    val shoulderHandle = safeHalf * 0.6875f // 33 / 48 for smooth C1 shoulder entry
+    val valleyHandle = safeHalf * 0.6458f   // 31 / 48 for circular U-shaped cradle walls
+
+    moveTo(0f, topY + safeCorner)
+    quadraticTo(0f, topY, safeCorner, topY)
+
+    // Left flat top leading into the U-cutout shoulder
+    lineTo(cx - safeHalf, topY)
+
+    // Left half of the U-shaped cradle curving down to the bottom center
+    cubicTo(
+        cx - shoulderHandle, topY,
+        cx - valleyHandle, topY + notchDepth,
+        cx, topY + notchDepth
+    )
+
+    // Right half of the U-shaped cradle curving smoothly back up to the top edge
+    cubicTo(
+        cx + valleyHandle, topY + notchDepth,
+        cx + shoulderHandle, topY,
+        cx + safeHalf, topY
+    )
+
+    // Right flat top leading into top-right rounded corner
+    lineTo(width - safeCorner, topY)
+    quadraticTo(width, topY, width, topY + safeCorner)
+}
+
+private class LiquidNotchedDockShape(
+    private val cornerRadius: Dp = DOCK_TOP_CORNER_RADIUS,
+    private val notchHalfWidth: Dp = DOCK_NOTCH_HALF_WIDTH,
+    private val notchDepth: Dp = DOCK_NOTCH_DEPTH
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val path = Path().apply {
+            with(density) {
+                traceNotchedTopEdge(
+                    width = size.width,
+                    topY = 0f,
+                    cornerRadius = cornerRadius.toPx(),
+                    notchHalfWidth = notchHalfWidth.toPx(),
+                    notchDepth = notchDepth.toPx()
+                )
+            }
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        return Outline.Generic(path)
+    }
+}
 
 @Composable
 fun AppBottomNav(
@@ -78,8 +157,7 @@ fun AppBottomNav(
     modifier: Modifier = Modifier
 ) {
     val inactiveTint = if (isDarkMode) Color(0xFFB8C7D9) else Color(0xFF475569)
-
-    val dockShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
+    val dockShape = remember { LiquidNotchedDockShape() }
 
     val baseGlassBrush = if (isDarkMode) {
         Brush.verticalGradient(
@@ -103,7 +181,7 @@ fun AppBottomNav(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter
     ) {
-        // Full-bleed frosted glass bar touching left, right, and bottom edges
+        // Full-bleed frosted glass bar touching left, right, and bottom edges with center U-cutout
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -117,16 +195,16 @@ fun AppBottomNav(
                 .clip(dockShape)
                 .background(baseGlassBrush)
         ) {
-            // Subtle static hairline border hugging the rounded top corners (lighting effects disabled)
+            // Subtle static hairline border hugging the rounded top corners and center U-cutout
             Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width
-                val cornerRadius = 20.dp.toPx()
-                val rimY = 0.75.dp.toPx()
                 val topRimPath = Path().apply {
-                    moveTo(0f, cornerRadius)
-                    quadraticTo(0f, rimY, cornerRadius, rimY)
-                    lineTo(w - cornerRadius, rimY)
-                    quadraticTo(w, rimY, w, cornerRadius)
+                    traceNotchedTopEdge(
+                        width = size.width,
+                        topY = 0.75.dp.toPx(),
+                        cornerRadius = DOCK_TOP_CORNER_RADIUS.toPx(),
+                        notchHalfWidth = DOCK_NOTCH_HALF_WIDTH.toPx(),
+                        notchDepth = DOCK_NOTCH_DEPTH.toPx()
+                    )
                 }
                 drawPath(
                     path = topRimPath,
@@ -146,7 +224,7 @@ fun AppBottomNav(
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .height(62.dp)
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -175,8 +253,8 @@ fun AppBottomNav(
                         modifier = Modifier.weight(1f)
                     )
 
-                    // Center Add Button Spacer
-                    Spacer(modifier = Modifier.weight(0.95f))
+                    // Center U-Cutout Spacer for the AI Button
+                    Spacer(modifier = Modifier.weight(1.08f))
 
                     // 3. Reports
                     BottomNavItem(
@@ -205,35 +283,36 @@ fun AppBottomNav(
             }
         }
 
-        // Center + Button (Quick Tap -> Add Expense, 0.05s Hold -> Live Bengali AI Friend)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // Center AI Orb nestled inside the U-cutout (Quick Tap -> Add Expense, 0.30s Hold -> Live AI)
+        val haptics = LocalHapticFeedback.current
+        val holdScope = rememberCoroutineScope()
+        val latestAddExpense by rememberUpdatedState(onOpenAddExpense)
+        val latestOpenAi by rememberUpdatedState(onOpenAiFriend)
+        var isPressingPlus by remember { mutableStateOf(false) }
+
+        val pressScale by animateFloatAsState(
+            targetValue = if (isPressingPlus) 1.12f else 1.0f,
+            animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f),
+            label = "plus_hold_scale"
+        )
+        val holdRingProgress by animateFloatAsState(
+            targetValue = if (isPressingPlus) 1f else 0f,
+            animationSpec = tween(durationMillis = AI_HOLD_DELAY_MS.toInt()),
+            label = "plus_hold_ring"
+        )
+
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 2.dp)
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.BottomCenter
         ) {
-            val haptics = LocalHapticFeedback.current
-            val holdScope = rememberCoroutineScope()
-            val latestAddExpense by rememberUpdatedState(onOpenAddExpense)
-            val latestOpenAi by rememberUpdatedState(onOpenAiFriend)
-            var isPressingPlus by remember { mutableStateOf(false) }
-
-            val pressScale by animateFloatAsState(
-                targetValue = if (isPressingPlus) 1.12f else 1.0f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f),
-                label = "plus_hold_scale"
-            )
-            val holdRingProgress by animateFloatAsState(
-                targetValue = if (isPressingPlus) 1f else 0f,
-                animationSpec = tween(durationMillis = AI_HOLD_DELAY_MS.toInt()),
-                label = "plus_hold_ring"
-            )
-
+            // Circular AI Orb centered cleanly in the U-cradle with uniform gap
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(52.dp)
+                    .padding(bottom = 32.dp)
+                    .size(50.dp)
                     .scale(pressScale)
                     .clip(CircleShape)
                     .background(
@@ -291,10 +370,10 @@ fun AppBottomNav(
                     }
                 }
 
-                // Add Button Core
+                // AI Button Core
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
@@ -321,7 +400,7 @@ fun AppBottomNav(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 2.dp)
-                            .size(width = 24.dp, height = 8.dp)
+                            .size(width = 22.dp, height = 7.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 Brush.verticalGradient(
@@ -334,19 +413,21 @@ fun AppBottomNav(
                     )
                     Text(
                         text = "AI",
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 0.6.sp,
                         color = Color(0xFF062322)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(1.dp))
+
+            // Label tucked neatly below the U-cutout on the frosted glass bridge
             Text(
                 text = if (isPressingPlus) "AI লাইভ" else "AI",
                 fontSize = 8.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isPressingPlus) Color(0xFF38BDF8) else MintPrimary
+                color = if (isPressingPlus) Color(0xFF38BDF8) else MintPrimary,
+                modifier = Modifier.padding(bottom = 5.dp)
             )
         }
     }

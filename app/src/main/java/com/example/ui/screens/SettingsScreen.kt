@@ -175,35 +175,9 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // 0. Google / Gmail Account Login & Cloud Sync Card
         item {
-            Spacer(modifier = Modifier.height(4.dp))
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, cardBorder, RoundedCornerShape(20.dp)),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = AppStrings.t("settings", currentLanguage),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                        color = textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (currentLanguage == "bn") "জিমেইল লগইন, মডিউল শর্টকাট, থিম ও ব্যাকআপ সেটিংস"
-                        else "Gmail account, quick modules, theme mode, language, and backup",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textSecondary
-                    )
-                }
-            }
-        }
-
-        // 0. Google / Gmail Account Login & Cloud Sync Card (with Online + Connect status badges)
-        item {
+            Spacer(modifier = Modifier.height(6.dp))
             GmailAccountCard(
                 authUser = authUser,
                 authUiState = authUiState,
@@ -992,58 +966,6 @@ private fun GmailAccountCard(
                                 if (isDarkMode) Color(0xFF34FFB2) else Color(0xFF047857)
                             } else {
                                 textSecondary.copy(alpha = 0.65f)
-                            }
-                        )
-                    }
-
-                    // 2. Connect Pill — brightens when AI API is connected; tap opens manual API key option
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (isConnectBright) {
-                                    Color(0xFF00E5FF).copy(alpha = if (isDarkMode) 0.22f else 0.18f)
-                                } else {
-                                    if (isDarkMode) Color(0xFF131D30) else Color(0xFFF1F5F9)
-                                }
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isConnectBright) Color(0xFF00E5FF) else cardBorder,
-                                shape = RoundedCornerShape(999.dp)
-                            )
-                            .clickable { showManualConnectDialog = true }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                            .testTag("gmail_connect_api_pill"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (aiConnectionState.isConnecting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(10.dp),
-                                strokeWidth = 1.6.dp,
-                                color = Color(0xFF00E5FF)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (isConnectBright) Icons.Default.CheckCircle else Icons.Default.Link,
-                                contentDescription = "API Connect",
-                                tint = if (isConnectBright) {
-                                    if (isDarkMode) Color(0xFF38F9FF) else Color(0xFF0369A1)
-                                } else {
-                                    textSecondary.copy(alpha = 0.65f)
-                                },
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                        Text(
-                            text = if (isBn) "কানেক্ট" else "Connect",
-                            fontSize = 10.5.sp,
-                            fontWeight = if (isConnectBright) FontWeight.ExtraBold else FontWeight.Medium,
-                            color = if (isConnectBright) {
-                                if (isDarkMode) Color(0xFF38F9FF) else Color(0xFF0369A1)
-                            } else {
-                                textSecondary.copy(alpha = 0.7f)
                             }
                         )
                     }

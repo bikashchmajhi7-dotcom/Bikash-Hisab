@@ -438,9 +438,9 @@ fun AiVoiceSettingsCard(
                         )
                         Text(
                             text = if (isBn) {
-                                "টিপস: নিচের '+' বাটনে ০.০৫ সেকেন্ড চাপলেই লাইভ বাংলা AI চালু হয়ে যাবে!"
+                                "টিপস: নিচের AI বাটনে ০.৩০ সেকেন্ড চাপলেই লাইভ বাংলা AI চালু হয়ে যাবে!"
                             } else {
-                                "Tip: Press '+' for 0.05s anytime to launch Live Bengali AI!"
+                                "Tip: Press AI for 0.30s anytime to launch Live Bengali AI!"
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
