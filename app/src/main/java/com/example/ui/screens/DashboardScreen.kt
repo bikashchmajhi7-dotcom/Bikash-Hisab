@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.BudgetEntity
@@ -1367,12 +1368,16 @@ private fun ScreenshotMetricCard(
     val textSecondary = if (isDarkMode) Slate400 else Color(0xFF64748B)
 
     Card(
-        modifier = modifier.border(1.dp, cardBorder, RoundedCornerShape(16.dp)),
+        modifier = modifier
+            .height(118.dp)
+            .border(1.dp, cardBorder, RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = cardBg)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -1383,9 +1388,14 @@ private fun ScreenshotMetricCard(
                 Text(
                     text = title,
                     fontSize = 11.5.sp,
+                    lineHeight = 14.5.sp,
                     color = textSecondary,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp)
                 )
                 Icon(
                     imageVector = icon,
@@ -1395,24 +1405,24 @@ private fun ScreenshotMetricCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = amount,
+                    fontSize = if (isTextAmount) 15.sp else 18.sp,
+                    fontWeight = FontWeight.Black,
+                    color = textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-            Text(
-                text = amount,
-                fontSize = if (isTextAmount) 15.sp else 18.sp,
-                fontWeight = FontWeight.Black,
-                color = textPrimary,
-                maxLines = 1
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = subtitle,
-                fontSize = 10.5.sp,
-                color = subtitleColor ?: if (isDarkMode) Slate500 else Color(0xFF94A3B8),
-                maxLines = 1
-            )
+                Text(
+                    text = subtitle,
+                    fontSize = 10.5.sp,
+                    color = subtitleColor ?: if (isDarkMode) Slate500 else Color(0xFF94A3B8),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

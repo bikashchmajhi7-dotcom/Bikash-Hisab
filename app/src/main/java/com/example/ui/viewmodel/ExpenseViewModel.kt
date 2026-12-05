@@ -22,6 +22,9 @@ import com.example.data.preferences.UserPreferences
 import com.example.data.remote.AiFriendResponse
 import com.example.data.remote.AiFriendService
 import com.example.data.remote.FirestoreCloudSyncRepository
+import com.example.data.remote.GeminiLiveContextSnapshot
+import com.example.data.remote.GeminiLiveSessionManager
+import com.example.data.remote.GeminiLiveUiState
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.fetchAppCheckToken
 import com.example.data.remote.isAppCheckErrorMessage
@@ -32,8 +35,11 @@ import com.example.util.AppFormatters
 import com.example.util.BengaliVoiceEngine
 import com.example.util.NotificationHelper
 import com.example.util.ReceiptImageHelper
+import com.google.firebase.ai.type.FunctionCallPart
+import com.google.firebase.ai.type.FunctionResponsePart
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -44,9 +50,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 private const val VM_TAG = "ExpenseViewModel"
 
@@ -86,6 +98,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     private val aiMemoryStore = AiMemoryStore(application)
     private val aiFriendService = AiFriendService()
     private val voiceEngine = BengaliVoiceEngine(application)
+    private val geminiLiveManager = GeminiLiveSessionManager(application)
     private val authManager = GoogleAuthManager()
     private val cloudSyncRepository = FirestoreCloudSyncRepository(application)
     private val syncMutex = Mutex()
@@ -94,6 +107,8 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     private var aiConnectJob: Job? = null
     private var lastAutoConnectAttemptMs: Long = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var pendingLiveActionBadge: String? = null
 
     val settings: StateFlow<AppSettings> = userPreferences.settings
 
@@ -123,6 +138,8 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     val isAiSynthesizing: StateFlow<Boolean> = voiceEngine.isSynthesizing
     val aiSpeechLevel: StateFlow<Float> = voiceEngine.speechLevel
     val aiVoiceError: StateFlow<String?> = voiceEngine.lastVoiceError
+    val activeVoiceEngineLabel: StateFlow<String> = voiceEngine.activeVoiceEngineLabel
+    val geminiLiveState: StateFlow<GeminiLiveUiState> = geminiLiveManager.uiState
 
     val allExpenses: StateFlow<List<ExpenseEntity>> = repository.allExpenses
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -185,6 +202,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     var showNotificationsDialog = MutableStateFlow(false)
     var previewPhotoPath = MutableStateFlow<String?>(null)
     var showAiFriendDialog = MutableStateFlow(false)
+    var isAiFriendMinimized = MutableStateFlow(false)
 
     init {
         NotificationHelper.ensureNotificationChannels(appContext)
@@ -617,6 +635,10 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         userPreferences.toggleTheme()
     }
 
+    fun setAppHeaderTitle(newTitle: String) {
+        userPreferences.updateAppHeaderTitle(newTitle)
+    }
+
     fun resetDemoData() {
         viewModelScope.launch {
             repository.resetToDemoData()
@@ -762,28 +784,305 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
         connectAiAutomatically()
     }
 
-    // AI Friend, Persistent Memory & Multi-Voice Actions
+    // AI Friend, Persistent Memory, Gemini Live API & Multi-Voice Actions
     fun openAiFriendDialog() {
+        val wasAlreadyOpenMinimized = showAiFriendDialog.value && isAiFriendMinimized.value
         showAiFriendDialog.value = true
+        isAiFriendMinimized.value = !wasAlreadyOpenMinimized
         voiceEngine.clearError()
+        geminiLiveManager.clearError()
         val current = _aiFriendUiState.value
         _aiFriendUiState.value = current.copy(
             errorMessage = null,
-            liveUserTranscript = "",
-            autoListenNonce = current.autoListenNonce + 1
+            liveUserTranscript = ""
         )
         if (!_aiConnectionState.value.isConnected && !_aiConnectionState.value.isConnecting) {
             connectAiAutomatically()
         }
     }
 
+    fun minimizeAiFriendDialog() {
+        if (showAiFriendDialog.value) {
+            isAiFriendMinimized.value = true
+        }
+    }
+
+    fun expandAiFriendDialog() {
+        if (showAiFriendDialog.value) {
+            isAiFriendMinimized.value = false
+        }
+    }
+
     fun closeAiFriendDialog() {
         showAiFriendDialog.value = false
+        isAiFriendMinimized.value = false
+        geminiLiveManager.stop()
         voiceEngine.stop()
         _aiFriendUiState.value = _aiFriendUiState.value.copy(
             isListening = false,
             liveUserTranscript = ""
         )
+    }
+
+    fun startGeminiLiveCall() {
+        voiceEngine.stop()
+        aiChatJob?.cancel()
+        geminiLiveManager.clearError()
+        pendingLiveActionBadge = null
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(
+            isThinking = false,
+            isListening = false,
+            liveUserTranscript = "",
+            errorMessage = null
+        )
+
+        viewModelScope.launch {
+            val currentSettings = settings.value
+            val expenses = repository.allExpenses.first()
+            val categories = repository.allCategories.first()
+            val budgets = repository.allBudgets.first()
+            val snapshot = GeminiLiveContextSnapshot(
+                voiceId = currentSettings.aiVoiceName,
+                todayDate = AppFormatters.getTodayDate(),
+                currencySymbol = currentSettings.currencySymbol,
+                currencyCode = currentSettings.currencyCode,
+                categories = categories,
+                expenses = expenses,
+                budgets = budgets,
+                history = _aiFriendUiState.value.conversationHistory,
+                learnedFacts = _aiFriendUiState.value.learnedFacts
+            )
+
+            geminiLiveManager.startLiveSession(
+                snapshot = snapshot,
+                onToolCall = { call -> executeGeminiLiveToolCall(call) },
+                onUserTurnCompleted = { userText ->
+                    appendLiveChatTurn(isUser = true, text = userText)
+                },
+                onAiTurnCompleted = { aiText ->
+                    val badge = pendingLiveActionBadge
+                    pendingLiveActionBadge = null
+                    appendLiveChatTurn(isUser = false, text = aiText, actionBadge = badge)
+                },
+                onConnected = {
+                    if (!_aiConnectionState.value.isConnected) {
+                        _aiConnectionState.value = _aiConnectionState.value.copy(
+                            isConnected = true,
+                            isConnecting = false,
+                            isManualMode = false,
+                            sourceLabel = "Gemini Live API",
+                            errorMessage = null
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun stopGeminiLiveCall() {
+        geminiLiveManager.stop()
+    }
+
+    fun toggleGeminiLiveCall() {
+        if (geminiLiveState.value.isActive) {
+            stopGeminiLiveCall()
+        } else {
+            startGeminiLiveCall()
+        }
+    }
+
+    private fun appendLiveChatTurn(
+        isUser: Boolean,
+        text: String,
+        actionBadge: String? = null
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val existing = _aiFriendUiState.value.conversationHistory
+        val last = existing.lastOrNull()
+        if (last != null && last.isUser == isUser && last.text == clean) return
+
+        val turn = AiChatTurn(
+            isUser = isUser,
+            text = clean,
+            emotion = "warm",
+            actionBadge = actionBadge
+        )
+        val updated = (existing + turn).takeLast(48)
+        aiMemoryStore.saveHistory(updated, _aiFriendUiState.value.currentEmotion)
+        _aiFriendUiState.value = _aiFriendUiState.value.copy(
+            conversationHistory = updated
+        )
+    }
+
+    private fun executeGeminiLiveToolCall(call: FunctionCallPart): FunctionResponsePart {
+        return runBlocking(Dispatchers.IO) {
+            val currentSettings = settings.value
+            val sym = currentSettings.currencySymbol
+            val categories = repository.allCategories.first()
+            val validCatIds = categories.map { it.id }.toSet()
+
+            when (call.name) {
+                "add_expense" -> {
+                    val amount = call.args["amount"]?.jsonPrimitive?.doubleOrNull
+                        ?: call.args["amount"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+                        ?: 0.0
+                    if (amount <= 0.0) {
+                        return@runBlocking FunctionResponsePart(
+                            name = call.name,
+                            response = buildJsonObject {
+                                put("status", "error")
+                                put("message", "Amount must be greater than zero")
+                            },
+                            id = call.id
+                        )
+                    }
+                    val desc = call.args["description"]?.jsonPrimitive?.contentOrNull?.trim()
+                        .orEmpty()
+                        .ifBlank { "Daily Expense" }
+                    val rawCat = call.args["categoryId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    val safeCatId = if (rawCat in validCatIds) rawCat else "other"
+                    val paymentMethod = call.args["paymentMethod"]?.jsonPrimitive?.contentOrNull?.trim()
+                        .orEmpty()
+                        .ifBlank { "Cash" }
+                    val rawDate = call.args["expenseDate"]?.jsonPrimitive?.contentOrNull?.trim()
+                    val safeDate = rawDate?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
+                        ?: AppFormatters.getTodayDate()
+
+                    repository.insertExpense(
+                        ExpenseEntity(
+                            amount = amount,
+                            currency = currentSettings.currencyCode,
+                            categoryId = safeCatId,
+                            subcategoryId = null,
+                            description = desc,
+                            expenseDate = safeDate,
+                            expenseTime = AppFormatters.getCurrentTime(),
+                            paymentMethod = paymentMethod,
+                            notes = "Gemini Live Voice"
+                        )
+                    )
+                    checkBudgetThresholdsAndNotify()
+                    scheduleAutoBackup()
+                    pendingLiveActionBadge = "সেভ হয়েছে: $desc ($sym${amount.toInt()})"
+                    FunctionResponsePart(
+                        name = call.name,
+                        response = buildJsonObject {
+                            put("status", "success")
+                            put("description", desc)
+                            put("amount", amount)
+                            put("categoryId", safeCatId)
+                            put("currency", sym)
+                        },
+                        id = call.id
+                    )
+                }
+
+                "add_budget" -> {
+                    val amount = call.args["amount"]?.jsonPrimitive?.doubleOrNull
+                        ?: call.args["amount"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+                        ?: 0.0
+                    if (amount <= 0.0) {
+                        return@runBlocking FunctionResponsePart(
+                            name = call.name,
+                            response = buildJsonObject {
+                                put("status", "error")
+                                put("message", "Budget amount must be positive")
+                            },
+                            id = call.id
+                        )
+                    }
+                    val rawType = call.args["budgetType"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "monthly"
+                    val rawCat = call.args["categoryId"]?.jsonPrimitive?.contentOrNull?.takeIf { it in validCatIds }
+                    val finalType = if (rawType == "category" && rawCat != null) "category" else "monthly"
+                    val bounds = AppFormatters.getDateBounds("this_month")
+                    repository.insertBudget(
+                        BudgetEntity(
+                            budgetType = finalType,
+                            categoryId = if (finalType == "category") rawCat else null,
+                            amount = amount,
+                            periodStart = bounds.startDate,
+                            periodEnd = bounds.endDate,
+                            warningThreshold = 80
+                        )
+                    )
+                    checkBudgetThresholdsAndNotify()
+                    scheduleAutoBackup()
+                    pendingLiveActionBadge = "বাজেট সেট হয়েছে: $sym${amount.toInt()}"
+                    FunctionResponsePart(
+                        name = call.name,
+                        response = buildJsonObject {
+                            put("status", "success")
+                            put("budgetType", finalType)
+                            put("amount", amount)
+                        },
+                        id = call.id
+                    )
+                }
+
+                "delete_last_expense" -> {
+                    val latest = repository.allExpenses.first().firstOrNull()
+                    if (latest == null) {
+                        FunctionResponsePart(
+                            name = call.name,
+                            response = buildJsonObject {
+                                put("status", "empty")
+                                put("message", "No expense found to delete")
+                            },
+                            id = call.id
+                        )
+                    } else {
+                        repository.deleteExpenseById(latest.id)
+                        scheduleAutoBackup()
+                        pendingLiveActionBadge = "মুছে ফেলা হয়েছে: ${latest.description} ($sym${latest.amount.toInt()})"
+                        FunctionResponsePart(
+                            name = call.name,
+                            response = buildJsonObject {
+                                put("status", "success")
+                                put("deletedDescription", latest.description)
+                                put("deletedAmount", latest.amount)
+                            },
+                            id = call.id
+                        )
+                    }
+                }
+
+                "navigate_tab" -> {
+                    val tab = call.args["tab"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
+                    val allowed = setOf("dashboard", "transactions", "reports", "budgets", "categories", "recurring", "settings")
+                    if (tab in allowed) {
+                        setTab(tab)
+                        pendingLiveActionBadge = "খোলা হয়েছে: $tab"
+                        FunctionResponsePart(
+                            name = call.name,
+                            response = buildJsonObject {
+                                put("status", "success")
+                                put("tab", tab)
+                            },
+                            id = call.id
+                        )
+                    } else {
+                        FunctionResponsePart(
+                            name = call.name,
+                            response = buildJsonObject {
+                                put("status", "error")
+                                put("message", "Unknown tab: $tab")
+                            },
+                            id = call.id
+                        )
+                    }
+                }
+
+                else -> FunctionResponsePart(
+                    name = call.name,
+                    response = buildJsonObject {
+                        put("status", "error")
+                        put("message", "Unsupported function: ${call.name}")
+                    },
+                    id = call.id
+                )
+            }
+        }
     }
 
     fun setAiListening(listening: Boolean) {
@@ -800,6 +1099,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearAiError() {
         voiceEngine.clearError()
+        geminiLiveManager.clearError()
         _aiFriendUiState.value = _aiFriendUiState.value.copy(errorMessage = null)
     }
 
@@ -809,20 +1109,26 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setAiVoiceName(voiceId: String) {
+        val previousVoice = settings.value.aiVoiceName
         userPreferences.updateAiVoiceName(voiceId)
+        if (geminiLiveState.value.isActive && !previousVoice.equals(voiceId, ignoreCase = true)) {
+            startGeminiLiveCall()
+        }
     }
 
     fun previewAiVoice(voiceId: String) {
+        if (geminiLiveState.value.isActive) return
         val voice = AiVoiceCatalog.findById(voiceId)
         voiceEngine.speak(
             text = voice.sampleLineBn,
             voiceId = voice.id,
-            styleHint = "warm friendly cheerful Bengali human greeting speaking to boss",
+            styleHint = voice.vocalDirectionEn,
             manualApiKey = settings.value.manualAiApiKey
         )
     }
 
     fun replayAiMessage(text: String, emotion: String = "warm") {
+        if (geminiLiveState.value.isActive) return
         val voiceId = settings.value.aiVoiceName
         voiceEngine.speak(
             text = text,
@@ -849,6 +1155,13 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     fun sendAiFriendMessage(rawMessage: String) {
         val userText = rawMessage.trim()
         if (userText.isEmpty()) return
+
+        if (geminiLiveState.value.isConnected) {
+            appendLiveChatTurn(isUser = true, text = userText)
+            if (geminiLiveManager.sendTextIntoLiveSession(userText)) {
+                return
+            }
+        }
 
         voiceEngine.stop()
         aiChatJob?.cancel()
@@ -1135,6 +1448,7 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         networkCallback = null
+        geminiLiveManager.shutdown()
         voiceEngine.shutdown()
     }
 

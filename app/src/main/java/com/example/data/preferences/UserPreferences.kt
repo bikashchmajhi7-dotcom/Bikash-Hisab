@@ -18,8 +18,9 @@ data class AppSettings(
     val reminderHour: Int = 21,
     val reminderMinute: Int = 0,
     val voiceFeedbackEnabled: Boolean = true,
-    val aiVoiceName: String = "Kore",
-    val manualAiApiKey: String = ""
+    val aiVoiceName: String = "Sulafat",
+    val manualAiApiKey: String = "",
+    val appHeaderTitle: String = "Bikash Hisab"
 )
 
 class UserPreferences(context: Context) {
@@ -41,8 +42,12 @@ class UserPreferences(context: Context) {
             reminderHour = prefs.getInt("reminder_hour", 21),
             reminderMinute = prefs.getInt("reminder_minute", 0),
             voiceFeedbackEnabled = prefs.getBoolean("voice_feedback_enabled", true),
-            aiVoiceName = prefs.getString("ai_voice_name", "Kore") ?: "Kore",
-            manualAiApiKey = prefs.getString("manual_ai_api_key", "") ?: ""
+            aiVoiceName = prefs.getString("ai_voice_name", "Sulafat") ?: "Sulafat",
+            manualAiApiKey = prefs.getString("manual_ai_api_key", "") ?: "",
+            appHeaderTitle = prefs.getString("app_header_title", "Bikash Hisab")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "Bikash Hisab"
         )
     }
 
@@ -104,5 +109,11 @@ class UserPreferences(context: Context) {
         val clean = apiKey.trim()
         prefs.edit().putString("manual_ai_api_key", clean).apply()
         _settings.value = _settings.value.copy(manualAiApiKey = clean)
+    }
+
+    fun updateAppHeaderTitle(newTitle: String) {
+        val clean = newTitle.trim().take(30).ifBlank { "Bikash Hisab" }
+        prefs.edit().putString("app_header_title", clean).apply()
+        _settings.value = _settings.value.copy(appHeaderTitle = clean)
     }
 }

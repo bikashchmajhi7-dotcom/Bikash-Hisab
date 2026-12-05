@@ -1,13 +1,7 @@
 package com.example.ui.components
 
-import android.os.Build
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -28,14 +22,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Receipt
@@ -52,15 +44,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,173 +79,74 @@ fun AppBottomNav(
 ) {
     val inactiveTint = if (isDarkMode) Color(0xFFB8C7D9) else Color(0xFF475569)
 
-    val glassTransition = rememberInfiniteTransition(label = "liquid_glass_dock")
-    val liquidDrift by glassTransition.animateFloat(
-        initialValue = 0.15f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "liquid_caustic_drift"
-    )
-
-    val capsuleShape = RoundedCornerShape(30.dp)
+    val dockShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
 
     val baseGlassBrush = if (isDarkMode) {
         Brush.verticalGradient(
             listOf(
-                Color(0xB8111F36),
-                Color(0x9E0B1526),
-                Color(0xBA09111F)
+                Color(0xD6101D32),
+                Color(0xE40B1525),
+                Color(0xF008101D)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color(0xCCF8FAFC),
-                Color(0xAAE2E8F0),
-                Color(0xCEFFFFFF)
-            )
-        )
-    }
-
-    val specularRimBrush = if (isDarkMode) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.44f),
-                MintPrimary.copy(alpha = 0.34f),
-                TealSecondary.copy(alpha = 0.28f),
-                Color.White.copy(alpha = 0.18f)
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.92f),
-                MintPrimary.copy(alpha = 0.38f),
-                TealSecondary.copy(alpha = 0.32f),
-                Color.White.copy(alpha = 0.68f)
+                Color(0xDEF8FAFC),
+                Color(0xEAEFF4F9),
+                Color(0xF5FFFFFF)
             )
         )
     }
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 2.dp),
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter
     ) {
+        // Full-bleed frosted glass bar touching left, right, and bottom edges
         Box(
             modifier = Modifier
-                .widthIn(max = 560.dp)
                 .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .shadow(
+                    elevation = 6.dp,
+                    shape = dockShape,
+                    ambientColor = if (isDarkMode) Color(0x40000000) else Color(0x220F172A),
+                    spotColor = if (isDarkMode) Color(0x33000000) else Color(0x1A0F172A)
+                )
+                .clip(dockShape)
+                .background(baseGlassBrush)
         ) {
-            // Floating Liquid Glass Capsule
+            // Subtle static hairline border hugging the rounded top corners (lighting effects disabled)
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val w = size.width
+                val cornerRadius = 20.dp.toPx()
+                val rimY = 0.75.dp.toPx()
+                val topRimPath = Path().apply {
+                    moveTo(0f, cornerRadius)
+                    quadraticTo(0f, rimY, cornerRadius, rimY)
+                    lineTo(w - cornerRadius, rimY)
+                    quadraticTo(w, rimY, w, cornerRadius)
+                }
+                drawPath(
+                    path = topRimPath,
+                    color = if (isDarkMode) Color.White.copy(alpha = 0.09f) else Color(0xFFCBD5E1).copy(alpha = 0.75f),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+
+            // Navigation Tabs Row (padded above system nav bar while glass extends to very bottom)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .align(Alignment.BottomCenter)
-                    .shadow(
-                        elevation = 18.dp,
-                        shape = capsuleShape,
-                        ambientColor = if (isDarkMode) MintPrimary.copy(alpha = 0.22f) else Color(0x400F172A),
-                        spotColor = if (isDarkMode) TealSecondary.copy(alpha = 0.26f) else Color(0x330F172A)
-                    )
-                    .clip(capsuleShape)
-                    .background(baseGlassBrush)
-                    .border(width = 1.25.dp, brush = specularRimBrush, shape = capsuleShape)
+                    .navigationBarsPadding(),
+                contentAlignment = Alignment.Center
             ) {
-                // Internal optical liquid caustics (softly blurred on API 31+ for rich liquid depth)
-                val causticModifier = Modifier
-                    .fillMaxSize()
-                    .let { base ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            base.blur(18.dp)
-                        } else {
-                            base
-                        }
-                    }
-
-                Canvas(modifier = causticModifier) {
-                    val w = size.width
-                    val h = size.height
-
-                    // Drifting emerald liquid lobe
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                MintPrimary.copy(alpha = if (isDarkMode) 0.28f else 0.22f),
-                                Color.Transparent
-                            ),
-                            center = Offset(w * liquidDrift, h * 0.48f),
-                            radius = w * 0.24f
-                        ),
-                        radius = w * 0.24f,
-                        center = Offset(w * liquidDrift, h * 0.48f)
-                    )
-
-                    // Counter-drifting cyan refraction lobe
-                    val secondX = w * (1f - liquidDrift * 0.85f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                TealSecondary.copy(alpha = if (isDarkMode) 0.22f else 0.18f),
-                                Color.Transparent
-                            ),
-                            center = Offset(secondX, h * 0.62f),
-                            radius = w * 0.22f
-                        ),
-                        radius = w * 0.22f,
-                        center = Offset(secondX, h * 0.62f)
-                    )
-                }
-
-                // Convex glass meniscus highlight & bottom rim reflection (crisp, unblurred)
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-
-                    // Top convex specular sheen along the curved glass roof
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (isDarkMode) 0.22f else 0.56f),
-                                Color.White.copy(alpha = if (isDarkMode) 0.04f else 0.12f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = h * 0.48f
-                        ),
-                        topLeft = Offset(3.dp.toPx(), 1.5.dp.toPx()),
-                        size = Size(w - 6.dp.toPx(), h * 0.46f),
-                        cornerRadius = CornerRadius(26.dp.toPx(), 26.dp.toPx())
-                    )
-
-                    // Subtle bottom edge caustic bounce
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            listOf(
-                                Color.Transparent,
-                                MintPrimary.copy(alpha = if (isDarkMode) 0.28f else 0.22f),
-                                Color.White.copy(alpha = if (isDarkMode) 0.22f else 0.45f),
-                                TealSecondary.copy(alpha = if (isDarkMode) 0.28f else 0.22f),
-                                Color.Transparent
-                            )
-                        ),
-                        start = Offset(w * 0.12f, h - 1.5.dp.toPx()),
-                        end = Offset(w * 0.88f, h - 1.5.dp.toPx()),
-                        strokeWidth = 1.2.dp.toPx()
-                    )
-                }
-
-                // Navigation Tabs Row
                 Row(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .widthIn(max = 600.dp)
+                        .fillMaxWidth()
+                        .height(58.dp)
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -313,149 +203,151 @@ fun AppBottomNav(
                     )
                 }
             }
+        }
 
-            // Center Liquid Glass + Button (Quick Tap -> Add Expense, 0.05s Hold -> Live Bengali AI Friend)
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+        // Center + Button (Quick Tap -> Add Expense, 0.05s Hold -> Live Bengali AI Friend)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 2.dp)
+        ) {
+            val haptics = LocalHapticFeedback.current
+            val holdScope = rememberCoroutineScope()
+            val latestAddExpense by rememberUpdatedState(onOpenAddExpense)
+            val latestOpenAi by rememberUpdatedState(onOpenAiFriend)
+            var isPressingPlus by remember { mutableStateOf(false) }
+
+            val pressScale by animateFloatAsState(
+                targetValue = if (isPressingPlus) 1.12f else 1.0f,
+                animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f),
+                label = "plus_hold_scale"
+            )
+            val holdRingProgress by animateFloatAsState(
+                targetValue = if (isPressingPlus) 1f else 0f,
+                animationSpec = tween(durationMillis = AI_HOLD_DELAY_MS.toInt()),
+                label = "plus_hold_ring"
+            )
+
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = (-11).dp)
-            ) {
-                val haptics = LocalHapticFeedback.current
-                val holdScope = rememberCoroutineScope()
-                val latestAddExpense by rememberUpdatedState(onOpenAddExpense)
-                val latestOpenAi by rememberUpdatedState(onOpenAiFriend)
-                var isPressingPlus by remember { mutableStateOf(false) }
-
-                val pressScale by animateFloatAsState(
-                    targetValue = if (isPressingPlus) 1.12f else 1.0f,
-                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f),
-                    label = "plus_hold_scale"
-                )
-                val holdRingProgress by animateFloatAsState(
-                    targetValue = if (isPressingPlus) 1f else 0f,
-                    animationSpec = tween(durationMillis = AI_HOLD_DELAY_MS.toInt()),
-                    label = "plus_hold_ring"
-                )
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(54.dp)
-                        .scale(pressScale)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (isDarkMode) 0.14f else 0.65f),
-                                    MintPrimary.copy(alpha = if (isPressingPlus) 0.36f else if (isDarkMode) 0.12f else 0.18f),
-                                    Color.Transparent
-                                )
+                    .size(52.dp)
+                    .scale(pressScale)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (isDarkMode) 0.06f else 0.30f),
+                                MintPrimary.copy(alpha = if (isPressingPlus) 0.28f else if (isDarkMode) 0.08f else 0.12f),
+                                Color.Transparent
                             )
                         )
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (isDarkMode) 0.42f else 0.88f),
-                                    MintPrimary.copy(alpha = 0.30f)
-                                )
-                            ),
-                            shape = CircleShape
-                        )
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                isPressingPlus = true
-                                var aiTriggered = false
-                                val holdJob = holdScope.launch {
-                                    delay(AI_HOLD_DELAY_MS)
-                                    aiTriggered = true
-                                    isPressingPlus = false
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    latestOpenAi()
-                                }
-                                val up = waitForUpOrCancellation()
-                                holdJob.cancel()
+                    )
+                    .border(
+                        width = 0.9.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (isDarkMode) 0.22f else 0.55f),
+                                MintPrimary.copy(alpha = 0.22f)
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            isPressingPlus = true
+                            var aiTriggered = false
+                            val holdJob = holdScope.launch {
+                                delay(AI_HOLD_DELAY_MS)
+                                aiTriggered = true
                                 isPressingPlus = false
-                                if (!aiTriggered && up != null) {
-                                    latestAddExpense()
-                                }
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                latestOpenAi()
+                            }
+                            val up = waitForUpOrCancellation()
+                            holdJob.cancel()
+                            isPressingPlus = false
+                            if (!aiTriggered && up != null) {
+                                latestAddExpense()
                             }
                         }
-                        .testTag("fab_add_expense")
-                ) {
-                    if (holdRingProgress > 0.02f) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawArc(
-                                brush = Brush.sweepGradient(
-                                    listOf(MintPrimary, Color(0xFF38BDF8), Color(0xFFA78BFA), MintPrimary)
-                                ),
-                                startAngle = -90f,
-                                sweepAngle = 360f * holdRingProgress,
-                                useCenter = false,
-                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
                     }
-
-                    // Glossy Liquid Add Button Core
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    if (isPressingPlus) {
-                                        listOf(Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFA78BFA))
-                                    } else {
-                                        listOf(MintPrimary, TealSecondary, Color(0xFF10B981))
-                                    }
-                                )
-                            )
-                            .border(
-                                1.dp,
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.72f),
-                                        Color.Transparent
-                                    )
-                                ),
-                                CircleShape
+                    .testTag("fab_add_expense")
+            ) {
+                if (holdRingProgress > 0.02f) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                listOf(MintPrimary, Color(0xFF38BDF8), Color(0xFFA78BFA), MintPrimary)
                             ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 2.dp)
-                                .size(width = 26.dp, height = 10.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.48f),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Tap to Add Expense, Press 0.05s for Live AI",
-                            tint = Color(0xFF062322),
-                            modifier = Modifier.size(24.dp)
+                            startAngle = -90f,
+                            sweepAngle = 360f * holdRingProgress,
+                            useCenter = false,
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = if (isPressingPlus) "AI লাইভ" else "+Add",
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isPressingPlus) Color(0xFF38BDF8) else MintPrimary
-                )
+
+                // Add Button Core
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                if (isPressingPlus) {
+                                    listOf(Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFA78BFA))
+                                } else {
+                                    listOf(MintPrimary, TealSecondary, Color(0xFF10B981))
+                                }
+                            )
+                        )
+                        .border(
+                            0.8.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.42f),
+                                    Color.Transparent
+                                )
+                            ),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 2.dp)
+                            .size(width = 24.dp, height = 8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.24f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                    Text(
+                        text = "AI",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.6.sp,
+                        color = Color(0xFF062322)
+                    )
+                }
             }
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = if (isPressingPlus) "AI লাইভ" else "AI",
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isPressingPlus) Color(0xFF38BDF8) else MintPrimary
+            )
         }
     }
 }
@@ -478,11 +370,11 @@ private fun BottomNavItem(
         label = "nav_item_tint"
     )
     val itemScale by animateFloatAsState(
-        targetValue = if (isSelected) 1.04f else 1.0f,
+        targetValue = if (isSelected) 1.03f else 1.0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
         label = "nav_item_scale"
     )
-    val lensShape = RoundedCornerShape(22.dp)
+    val lensShape = RoundedCornerShape(18.dp)
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
@@ -497,25 +389,25 @@ private fun BottomNavItem(
                             Brush.verticalGradient(
                                 if (isDarkMode) {
                                     listOf(
-                                        Color.White.copy(alpha = 0.16f),
-                                        MintPrimary.copy(alpha = 0.15f),
-                                        Color.White.copy(alpha = 0.05f)
+                                        Color.White.copy(alpha = 0.08f),
+                                        MintPrimary.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = 0.03f)
                                     )
                                 } else {
                                     listOf(
-                                        Color.White.copy(alpha = 0.85f),
-                                        MintPrimary.copy(alpha = 0.18f),
-                                        Color.White.copy(alpha = 0.55f)
+                                        Color.White.copy(alpha = 0.55f),
+                                        MintPrimary.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = 0.35f)
                                     )
                                 }
                             )
                         )
                         .border(
-                            width = 1.dp,
+                            width = 0.75.dp,
                             brush = Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = if (isDarkMode) 0.42f else 0.95f),
-                                    MintPrimary.copy(alpha = 0.30f)
+                                    Color.White.copy(alpha = if (isDarkMode) 0.20f else 0.65f),
+                                    MintPrimary.copy(alpha = 0.22f)
                                 )
                             ),
                             shape = lensShape

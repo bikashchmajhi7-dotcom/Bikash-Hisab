@@ -14,6 +14,9 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice as AndroidTtsVoice
 import android.util.Base64
 import android.util.Log
+import com.example.data.remote.fetchAppCheckToken
+import com.example.data.remote.isAppCheckErrorMessage
+import com.example.data.remote.recoverAppCheckOnInvalidToken
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -61,8 +64,8 @@ import kotlin.math.sqrt
 
 private const val VOICE_TAG = "BengaliVoiceEngine"
 private const val GEMINI_TTS_MODEL = "gemini-3.1-flash-tts-preview"
-private const val TTS_TIMEOUT_MS = 11_000L
-private const val COOLDOWN_MS = 35_000L
+private const val TTS_TIMEOUT_MS = 22_000L
+private const val COOLDOWN_MS = 25_000L
 
 enum class VoiceGender(val key: String, val labelBn: String, val labelEn: String) {
     FEMALE("female", "মহিলা কণ্ঠ", "Female"),
@@ -76,11 +79,42 @@ data class AiVoiceModel(
     val gender: VoiceGender,
     val toneDescBn: String,
     val toneDescEn: String,
-    val sampleLineBn: String
+    val sampleLineBn: String,
+    val vocalDirectionEn: String,
+    val fallbackPitch: Float = 1.0f,
+    val fallbackRate: Float = 0.98f,
+    val isFeaturedHuman: Boolean = false
 )
 
 object AiVoiceCatalog {
     val voices: List<AiVoiceModel> = listOf(
+        // Female Ultra-Natural Human Voices (8)
+        AiVoiceModel(
+            id = "Sulafat",
+            displayNameBn = "সুহানা",
+            displayNameEn = "Suhana (Sulafat)",
+            gender = VoiceGender.FEMALE,
+            toneDescBn = "একদম মানুষের মতো উষ্ণ, ঘরোয়া ও প্রাণবন্ত কণ্ঠ",
+            toneDescEn = "Ultra-warm, intimate & lifelike human",
+            sampleLineBn = "হ্যালো বিকাশ! আমি সুহানা। কেমন আছো আজ? চলো গল্প করতে করতে হিসাবটাও গুছিয়ে নিই।",
+            vocalDirectionEn = "warm intimate natural female companion speaking gently face-to-face with subtle warmth and natural breaths",
+            fallbackPitch = 1.02f,
+            fallbackRate = 0.97f,
+            isFeaturedHuman = true
+        ),
+        AiVoiceModel(
+            id = "Vindemiatrix",
+            displayNameBn = "সায়ন্তনী",
+            displayNameEn = "Sayantani (Vindemiatrix)",
+            gender = VoiceGender.FEMALE,
+            toneDescBn = "মায়াময়, ধীরস্থির ও আবেগঘন বাস্তব কণ্ঠ",
+            toneDescEn = "Gentle, soulful & deeply natural",
+            sampleLineBn = "সারাদিনের ব্যস্ততা একটু পাশে রাখো বিকাশ। আমি সায়ন্তনী, মন খুলে বলো আজ দিনটা কেমন গেল।",
+            vocalDirectionEn = "soft soulful empathetic female voice with unhurried human cadence, gentle warmth, and natural pauses",
+            fallbackPitch = 0.99f,
+            fallbackRate = 0.94f,
+            isFeaturedHuman = true
+        ),
         AiVoiceModel(
             id = "Kore",
             displayNameBn = "রাইমা",
@@ -88,7 +122,10 @@ object AiVoiceCatalog {
             gender = VoiceGender.FEMALE,
             toneDescBn = "প্রাণবন্ত, মিষ্টি ও বন্ধুসুলভ",
             toneDescEn = "Warm, lively & friendly",
-            sampleLineBn = "হ্যালো বস! আমি রাইমা। আপনার হিসাব আর গল্প দুটোই আজ দারুণ জমবে!"
+            sampleLineBn = "হ্যালো! আমি রাইমা। আজকের হিসাব আর গল্প দুটোই দারুণ জমবে, বলো কী খবর?",
+            vocalDirectionEn = "lively sweet friendly young woman speaking spontaneously with cheerful conversational energy",
+            fallbackPitch = 1.04f,
+            fallbackRate = 0.99f
         ),
         AiVoiceModel(
             id = "Aoede",
@@ -97,7 +134,23 @@ object AiVoiceCatalog {
             gender = VoiceGender.FEMALE,
             toneDescBn = "কোমল, স্বাভাবিক ও আন্তরিক",
             toneDescEn = "Soft, natural & caring",
-            sampleLineBn = "নমস্কার বস, কেমন আছেন? আমি অদিতি, আপনার সব কথা মন দিয়ে শুনছি।"
+            sampleLineBn = "কেমন আছো বিকাশ? আমি অদিতি, বলো আজ কী নিয়ে কথা বলবে।",
+            vocalDirectionEn = "soft sincere caring woman speaking in an authentic everyday conversational voice",
+            fallbackPitch = 1.01f,
+            fallbackRate = 0.96f
+        ),
+        AiVoiceModel(
+            id = "Achernar",
+            displayNameBn = "ইরা",
+            displayNameEn = "Ira (Achernar)",
+            gender = VoiceGender.FEMALE,
+            toneDescBn = "মিষ্টি, প্রাণখোলা ও আড্ডাবাজ মানুষের কণ্ঠ",
+            toneDescEn = "Soft, expressive & conversational",
+            sampleLineBn = "আরে, অনেকক্ষণ পর কথা হলো! বলো আজ কোথায় কত খরচ হলো, এক্ষুনি লিখে রাখছি।",
+            vocalDirectionEn = "expressive light-hearted female friend chatting naturally with genuine warmth and conversational ease",
+            fallbackPitch = 1.05f,
+            fallbackRate = 1.00f,
+            isFeaturedHuman = true
         ),
         AiVoiceModel(
             id = "Leda",
@@ -106,7 +159,10 @@ object AiVoiceCatalog {
             gender = VoiceGender.FEMALE,
             toneDescBn = "শান্ত, মধুর ও যত্নশীল",
             toneDescEn = "Calm, gentle & soothing",
-            sampleLineBn = "হাই বস, চিন্তার কিছু নেই। আমি মেঘলা, পাশে আছি সবসময়।"
+            sampleLineBn = "হাই, চিন্তার কিছু নেই। আমি মেঘলা, ধীরে সুস্থে বলো কী সাহায্য লাগবে।",
+            vocalDirectionEn = "calm soothing affectionate female voice with gentle human inflection",
+            fallbackPitch = 0.98f,
+            fallbackRate = 0.95f
         ),
         AiVoiceModel(
             id = "Zephyr",
@@ -115,7 +171,50 @@ object AiVoiceCatalog {
             gender = VoiceGender.FEMALE,
             toneDescBn = "উচ্ছ্বসিত, হাসিখুশি ও চটপটে",
             toneDescEn = "Bright, cheerful & expressive",
-            sampleLineBn = "আরে বস! দারুণ লাগছে কথা বলে। বলুন আজ কী খরচ লিখব?"
+            sampleLineBn = "হেই বিকাশ! দারুণ লাগছে কথা বলে। বলো আজ নতুন কী লিখব?",
+            vocalDirectionEn = "bright cheerful animated female voice speaking with lively human expression",
+            fallbackPitch = 1.06f,
+            fallbackRate = 1.02f
+        ),
+        AiVoiceModel(
+            id = "Laomedeia",
+            displayNameBn = "তৃষা",
+            displayNameEn = "Trisha (Laomedeia)",
+            gender = VoiceGender.FEMALE,
+            toneDescBn = "হাসিখুশি, চনমনে ও স্বাভাবিক কণ্ঠ",
+            toneDescEn = "Upbeat, bright & natural",
+            sampleLineBn = "হ্যালো! আমি তৃষা। আজকের বাজেট আর খরচ একসাথে ঝটপট সামলে নিই, চলো!",
+            vocalDirectionEn = "upbeat natural woman with engaging conversational rhythm and crisp human articulation",
+            fallbackPitch = 1.03f,
+            fallbackRate = 1.01f
+        ),
+
+        // Male Ultra-Natural Human Voices (7)
+        AiVoiceModel(
+            id = "Achird",
+            displayNameBn = "সৌরভ",
+            displayNameEn = "Sourav (Achird)",
+            gender = VoiceGender.MALE,
+            toneDescBn = "একদম বন্ধুর মতো সহজ, স্বাভাবিক ও বাস্তব কণ্ঠ",
+            toneDescEn = "Relatable, warm & deeply human",
+            sampleLineBn = "কী খবর বস? আমি সৌরভ। একদম চাপ নিয়ো না, গল্প করতে করতেই আজকের সব হিসাব সেরে ফেলব।",
+            vocalDirectionEn = "friendly relatable everyday man speaking casually like a real best friend with warm tone and natural breaths",
+            fallbackPitch = 0.93f,
+            fallbackRate = 0.98f,
+            isFeaturedHuman = true
+        ),
+        AiVoiceModel(
+            id = "Enceladus",
+            displayNameBn = "আরিয়ান",
+            displayNameEn = "Aryan (Enceladus)",
+            gender = VoiceGender.MALE,
+            toneDescBn = "নরম, প্রাণবন্ত ও বাস্তবসম্মত শ্বাস-প্রশ্বাসের কণ্ঠ",
+            toneDescEn = "Soft, breathy & ultra-natural human",
+            sampleLineBn = "হ্যালো বিকাশ, আমি আরিয়ান। মন খুলে বলো, আজকের কথা আর খরচ দুটোই শুনছি।",
+            vocalDirectionEn = "soft breathy calm male voice with realistic human proximity, gentle warmth, and unhurried conversational pauses",
+            fallbackPitch = 0.91f,
+            fallbackRate = 0.95f,
+            isFeaturedHuman = true
         ),
         AiVoiceModel(
             id = "Puck",
@@ -124,7 +223,10 @@ object AiVoiceCatalog {
             gender = VoiceGender.MALE,
             toneDescBn = "হাসিখুশি, চনমনে ও বন্ধুত্বপূর্ণ",
             toneDescEn = "Upbeat, warm & friendly",
-            sampleLineBn = "হ্যালো বস! আমি আবির। বলুন আজকের দিনটা কেমন যাচ্ছে?"
+            sampleLineBn = "হেই বস! আমি আবির। বলো আজকের দিনটা কেমন যাচ্ছে?",
+            vocalDirectionEn = "upbeat warm playful young man talking naturally like a close buddy",
+            fallbackPitch = 0.95f,
+            fallbackRate = 1.01f
         ),
         AiVoiceModel(
             id = "Charon",
@@ -133,7 +235,10 @@ object AiVoiceCatalog {
             gender = VoiceGender.MALE,
             toneDescBn = "গম্ভীর, শান্ত ও ভরসাযোগ্য",
             toneDescEn = "Deep, steady & reliable",
-            sampleLineBn = "বস, আমি অর্ণব বলছি। আপনার সব হিসাব-নিকাশ একদম গুছিয়ে রাখব।"
+            sampleLineBn = "আমি অর্ণব বলছি বিকাশ। তোমার সব হিসাব-নিকাশ একদম গুছিয়ে রাখব।",
+            vocalDirectionEn = "deep resonant trustworthy man speaking calmly and reassuringly with realistic human tone",
+            fallbackPitch = 0.87f,
+            fallbackRate = 0.95f
         ),
         AiVoiceModel(
             id = "Fenrir",
@@ -142,7 +247,10 @@ object AiVoiceCatalog {
             gender = VoiceGender.MALE,
             toneDescBn = "উদ্যমী, স্মার্ট ও আত্মবিশ্বাসী",
             toneDescEn = "Energetic, smart & confident",
-            sampleLineBn = "ও বস! চলুন আজকের বাজেট আর খরচ একসাথে ঝটপট দেখে নিই।"
+            sampleLineBn = "ও বস! চলো আজকের বাজেট আর খরচ একসাথে ঝটপট দেখে নিই।",
+            vocalDirectionEn = "energetic confident sharp male friend speaking naturally with lively human rhythm",
+            fallbackPitch = 0.92f,
+            fallbackRate = 1.02f
         ),
         AiVoiceModel(
             id = "Orus",
@@ -151,7 +259,10 @@ object AiVoiceCatalog {
             gender = VoiceGender.MALE,
             toneDescBn = "আন্তরিক, স্থির ও সহানুভূতিশীল",
             toneDescEn = "Sincere, calm & supportive",
-            sampleLineBn = "কেমন আছেন বস? আমি রোহন, যেকোনো কথা মন খুলে বলুন।"
+            sampleLineBn = "কেমন আছো বিকাশ? আমি রোহন, যেকোনো কথা নিশ্চিন্তে বলো।",
+            vocalDirectionEn = "sincere empathetic grounded man speaking warmly and attentively",
+            fallbackPitch = 0.90f,
+            fallbackRate = 0.96f
         ),
         AiVoiceModel(
             id = "Umbriel",
@@ -160,7 +271,11 @@ object AiVoiceCatalog {
             gender = VoiceGender.MALE,
             toneDescBn = "গভীর, আড্ডাবাজ ও বন্ধুভাবাপন্ন",
             toneDescEn = "Rich, warm & conversational",
-            sampleLineBn = "আরে বস! আজ একটু আড্ডা দেওয়া যাক, সাথে হিসাবটাও সেরে ফেলব।"
+            sampleLineBn = "আরে বস! আজ একটু আড্ডা দেওয়া যাক, সাথে হিসাবটাও সেরে ফেলব।",
+            vocalDirectionEn = "rich warm relaxed man chatting easily like an evening conversation with a close friend",
+            fallbackPitch = 0.88f,
+            fallbackRate = 0.97f,
+            isFeaturedHuman = true
         )
     )
 
@@ -215,6 +330,9 @@ class BengaliVoiceEngine(context: Context) {
 
     private val _lastVoiceError = MutableStateFlow<String?>(null)
     val lastVoiceError: StateFlow<String?> = _lastVoiceError.asStateFlow()
+
+    private val _activeVoiceEngineLabel = MutableStateFlow("HD মানুষের কণ্ঠ · Gemini Neural")
+    val activeVoiceEngineLabel: StateFlow<String> = _activeVoiceEngineLabel.asStateFlow()
 
     init {
         initAndroidTtsFallback()
@@ -323,6 +441,7 @@ class BengaliVoiceEngine(context: Context) {
 
                 var playedSuccessfully = false
                 if (audio != null && audio.bytes.size > 64) {
+                    _activeVoiceEngineLabel.value = "HD মানুষের কণ্ঠ · Gemini Neural"
                     playedSuccessfully = if (audio.isRawPcm16) {
                         playPcm16ViaAudioTrack(audio.bytes, audio.sampleRate)
                     } else {
@@ -334,6 +453,7 @@ class BengaliVoiceEngine(context: Context) {
                 }
 
                 if (!playedSuccessfully) {
+                    _activeVoiceEngineLabel.value = "অফলাইন ডিভাইস বাংলা কণ্ঠ"
                     val playedFallback = speakWithLocalBengaliTts(cleanText, voiceModel)
                     if (!playedFallback) {
                         _lastVoiceError.value = "ভয়েস প্লে করা যায়নি — ফোনের Google Text-to-Speech ও ভলিউম চেক করে আবার 'শুনুন' চাপুন।"
@@ -409,7 +529,8 @@ class BengaliVoiceEngine(context: Context) {
                 cacheAudio(cacheKey, cachedWavFile, manualAudio)
                 return@withContext manualAudio
             }
-            return@withContext null
+            // Fall through to Firebase AI Logic HD Neural TTS instead of dropping to robotic local TTS
+            Log.w(VOICE_TAG, "Manual REST TTS failed; trying Firebase AI Logic HD Neural TTS")
         }
 
         val now = System.currentTimeMillis()
@@ -441,7 +562,8 @@ class BengaliVoiceEngine(context: Context) {
     private suspend fun synthesizeViaFirebaseAi(
         spokenText: String,
         voice: AiVoiceModel,
-        styleHint: String
+        styleHint: String,
+        allowAppCheckRetry: Boolean = true
     ): SynthesizedAudio? {
         return try {
             val model = getOrCreateTtsModel(voice.id)
@@ -454,20 +576,34 @@ class BengaliVoiceEngine(context: Context) {
                 ?.content
                 ?.parts
                 ?.filterIsInstance<InlineDataPart>()
-                ?.firstOrNull { it.mimeType.startsWith("audio/") }
+                ?.firstOrNull {
+                    it.mimeType.startsWith("audio/", ignoreCase = true) || it.inlineData.size > 512
+                }
                 ?: return null
 
             parseAudioBytes(audioPart.inlineData, audioPart.mimeType)
         } catch (e: CancellationException) {
             if (e is TimeoutCancellationException) {
-                Log.w(VOICE_TAG, "Firebase Gemini TTS timed out; falling back to local Bengali TTS")
+                Log.w(VOICE_TAG, "Firebase Gemini TTS timed out after ${TTS_TIMEOUT_MS}ms; falling back to local Bengali TTS")
                 null
             } else {
                 throw e
             }
         } catch (e: Exception) {
-            val msg = e.message.orEmpty().lowercase()
-            if ("429" in msg || "503" in msg || "quota" in msg || "exhausted" in msg || "overloaded" in msg) {
+            val msg = e.message.orEmpty()
+            if (allowAppCheckRetry && isAppCheckErrorMessage(msg)) {
+                Log.w(VOICE_TAG, "Firebase Gemini TTS hit App Check error; recovering token and retrying once")
+                recoverAppCheckOnInvalidToken(appContext)
+                fetchAppCheckToken(forceRefresh = true)
+                return synthesizeViaFirebaseAi(
+                    spokenText = spokenText,
+                    voice = voice,
+                    styleHint = styleHint,
+                    allowAppCheckRetry = false
+                )
+            }
+            val lower = msg.lowercase()
+            if ("429" in lower || "503" in lower || "quota" in lower || "exhausted" in lower || "overloaded" in lower) {
                 geminiTtsCooldownUntilMs = System.currentTimeMillis() + COOLDOWN_MS
             }
             Log.w(VOICE_TAG, "Firebase Gemini TTS unavailable (${e.message}); using local Bengali TTS")
@@ -522,8 +658,8 @@ class BengaliVoiceEngine(context: Context) {
                 val url = URL(endpointUrl)
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 8_000
-                    readTimeout = 11_000
+                    connectTimeout = 10_000
+                    readTimeout = 22_000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     setRequestProperty("X-goog-api-key", apiKey)
@@ -549,7 +685,7 @@ class BengaliVoiceEngine(context: Context) {
                     val inlineData = parts.optJSONObject(i)?.optJSONObject("inlineData") ?: continue
                     val mime = inlineData.optString("mimeType")
                     val b64 = inlineData.optString("data")
-                    if (mime.startsWith("audio/") && b64.isNotBlank()) {
+                    if ((mime.startsWith("audio/", ignoreCase = true) || b64.length > 512) && b64.isNotBlank()) {
                         val bytes = Base64.decode(b64, Base64.DEFAULT)
                         val parsed = parseAudioBytes(bytes, mime)
                         if (parsed != null) return@withContext parsed
@@ -568,22 +704,49 @@ class BengaliVoiceEngine(context: Context) {
         if (rawBytes.size < 64) return null
         val lowerMime = mimeType.lowercase(Locale.US)
 
-        // 1. RIFF WAV header -> extract raw PCM directly if 16-bit mono PCM so AudioTrack plays it reliably
+        // 1. RIFF WAV header -> scan subchunks properly for "fmt " & "data" so PCM plays cleanly
         if (rawBytes.size > 44 &&
             rawBytes[0] == 'R'.code.toByte() &&
             rawBytes[1] == 'I'.code.toByte() &&
             rawBytes[2] == 'F'.code.toByte() &&
             rawBytes[3] == 'F'.code.toByte()
         ) {
-            val audioFormat = (rawBytes[20].toInt() and 0xFF) or ((rawBytes[21].toInt() and 0xFF) shl 8)
-            val channels = (rawBytes[22].toInt() and 0xFF) or ((rawBytes[23].toInt() and 0xFF) shl 8)
-            val sampleRate = (rawBytes[24].toInt() and 0xFF) or
-                ((rawBytes[25].toInt() and 0xFF) shl 8) or
-                ((rawBytes[26].toInt() and 0xFF) shl 16) or
-                ((rawBytes[27].toInt() and 0xFF) shl 24)
-            val bitsPerSample = (rawBytes[34].toInt() and 0xFF) or ((rawBytes[35].toInt() and 0xFF) shl 8)
-            if (audioFormat == 1 && channels == 1 && bitsPerSample == 16 && sampleRate in 8000..48000) {
-                val pcmPayload = rawBytes.copyOfRange(44, rawBytes.size)
+            var pos = 12
+            var audioFormat = 1
+            var channels = 1
+            var sampleRate = 24_000
+            var bitsPerSample = 16
+            var dataStart = -1
+            var dataLen = 0
+            while (pos + 8 <= rawBytes.size) {
+                val id0 = rawBytes[pos].toInt().toChar()
+                val id1 = rawBytes[pos + 1].toInt().toChar()
+                val id2 = rawBytes[pos + 2].toInt().toChar()
+                val id3 = rawBytes[pos + 3].toInt().toChar()
+                val chunkSize = (rawBytes[pos + 4].toInt() and 0xFF) or
+                    ((rawBytes[pos + 5].toInt() and 0xFF) shl 8) or
+                    ((rawBytes[pos + 6].toInt() and 0xFF) shl 16) or
+                    ((rawBytes[pos + 7].toInt() and 0xFF) shl 24)
+                val bodyPos = pos + 8
+                if (id0 == 'f' && id1 == 'm' && id2 == 't' && id3 == ' ' && bodyPos + 16 <= rawBytes.size) {
+                    audioFormat = (rawBytes[bodyPos].toInt() and 0xFF) or ((rawBytes[bodyPos + 1].toInt() and 0xFF) shl 8)
+                    channels = (rawBytes[bodyPos + 2].toInt() and 0xFF) or ((rawBytes[bodyPos + 3].toInt() and 0xFF) shl 8)
+                    sampleRate = (rawBytes[bodyPos + 4].toInt() and 0xFF) or
+                        ((rawBytes[bodyPos + 5].toInt() and 0xFF) shl 8) or
+                        ((rawBytes[bodyPos + 6].toInt() and 0xFF) shl 16) or
+                        ((rawBytes[bodyPos + 7].toInt() and 0xFF) shl 24)
+                    bitsPerSample = (rawBytes[bodyPos + 14].toInt() and 0xFF) or ((rawBytes[bodyPos + 15].toInt() and 0xFF) shl 8)
+                } else if (id0 == 'd' && id1 == 'a' && id2 == 't' && id3 == 'a') {
+                    dataStart = bodyPos
+                    dataLen = if (chunkSize > 0 && bodyPos + chunkSize <= rawBytes.size) chunkSize else (rawBytes.size - bodyPos)
+                    break
+                }
+                if (chunkSize <= 0) break
+                pos = bodyPos + chunkSize + (chunkSize % 2)
+            }
+            if (dataStart > 0 && dataLen > 64 && audioFormat == 1 && channels == 1 && bitsPerSample == 16 && sampleRate in 8000..48000) {
+                val alignedLen = dataLen - (dataLen % 2)
+                val pcmPayload = rawBytes.copyOfRange(dataStart, dataStart + alignedLen)
                 if (!hasAudiblePcmEnergy(pcmPayload)) return null
                 return SynthesizedAudio(pcmPayload, "wav", isRawPcm16 = true, sampleRate = sampleRate)
             }
@@ -822,17 +985,47 @@ class BengaliVoiceEngine(context: Context) {
         return played
     }
 
+    private fun detectSpokenLanguage(text: String): String {
+        val hasBengali = text.any { it in '\u0980'..'\u09FF' }
+        if (hasBengali) return "bn"
+        val hasHindi = text.any { it in '\u0900'..'\u097F' }
+        if (hasHindi) return "hi"
+        return "en"
+    }
+
+    private fun applyBestLocaleForLanguage(tts: TextToSpeech, langCode: String): Boolean {
+        val locales = when (langCode) {
+            "hi" -> listOf(Locale("hi", "IN"), Locale("hi"))
+            "en" -> listOf(Locale("en", "IN"), Locale.US, Locale.ENGLISH)
+            else -> listOf(Locale("bn", "BD"), Locale("bn", "IN"), Locale("bn"))
+        }
+        for (loc in locales) {
+            val res = tts.setLanguage(loc)
+            if (res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED) {
+                return true
+            }
+        }
+        return applyBestBengaliLocale(tts)
+    }
+
     private fun buildTtsDirectorPrompt(
         voice: AiVoiceModel,
         styleHint: String,
         spokenText: String
     ): String {
-        val genderCue = if (voice.gender == VoiceGender.MALE) {
-            "natural human Bengali male friend voice"
-        } else {
-            "natural human Bengali female friend voice"
+        val langLabel = when (detectSpokenLanguage(spokenText)) {
+            "hi" -> "natural conversational Hindi"
+            "en" -> "natural conversational English"
+            else -> "natural conversational Bengali"
         }
-        return "Read the following Bengali line aloud naturally with genuine human emotion, expressive intonation, and warm conversational pacing ($genderCue; $styleHint). Do not add extra words:\n$spokenText"
+        val direction = buildString {
+            append(voice.vocalDirectionEn)
+            if (styleHint.isNotBlank()) {
+                append("; ")
+                append(styleHint.trim())
+            }
+        }
+        return "Speak this in lifelike $langLabel as a warm, caring real human talking face-to-face with natural pauses and authentic rhythm ($direction). Say only the spoken words below:\n$spokenText"
     }
 
     private suspend fun speakWithLocalBengaliTts(
@@ -848,27 +1041,30 @@ class BengaliVoiceEngine(context: Context) {
         val tts = androidTts ?: return false
         if (!androidTtsReady) return false
 
+        val langCode = detectSpokenLanguage(spokenText)
         configureTtsAudioAttributes(tts)
-        val installedLocalVoice = pickBestInstalledBengaliVoice(tts.voices.orEmpty(), voiceModel)
+        val installedLocalVoice = pickBestInstalledVoiceForLanguage(tts.voices.orEmpty(), voiceModel, langCode)
 
-        // First attempt: best installed local Bengali voice matching requested gender
+        // First attempt: best installed local voice matching spoken language & requested gender
         if (installedLocalVoice != null) {
             val ok = runSingleTtsUtterance(
                 tts = tts,
                 spokenText = spokenText,
                 voice = installedLocalVoice,
                 voiceModel = voiceModel,
+                langCode = langCode,
                 matchedGender = voiceMatchesGender(installedLocalVoice.name, voiceModel.gender)
             )
             if (ok) return true
         }
 
-        // Second attempt: default system Bengali locale without forcing a specific voice object
+        // Second attempt: default system locale for detected language without forcing a specific voice object
         return runSingleTtsUtterance(
             tts = tts,
             spokenText = spokenText,
             voice = null,
             voiceModel = voiceModel,
+            langCode = langCode,
             matchedGender = false
         )
     }
@@ -878,6 +1074,7 @@ class BengaliVoiceEngine(context: Context) {
         spokenText: String,
         voice: AndroidTtsVoice?,
         voiceModel: AiVoiceModel,
+        langCode: String,
         matchedGender: Boolean
     ): Boolean {
         requestAudioFocus()
@@ -890,20 +1087,20 @@ class BengaliVoiceEngine(context: Context) {
                 if (voice != null) {
                     val voiceRes = tts.setVoice(voice)
                     if (voiceRes != TextToSpeech.SUCCESS) {
-                        applyBestBengaliLocale(tts)
+                        applyBestLocaleForLanguage(tts, langCode)
                     }
                 } else {
-                    applyBestBengaliLocale(tts)
+                    applyBestLocaleForLanguage(tts, langCode)
                 }
 
-                // Subtle natural pitch distinction only when a distinct gender voice wasn't available
+                // Subtle natural persona pitch/rate tuning for human-like cadence even offline
                 val pitch = when {
-                    matchedGender -> 1.0f
-                    voiceModel.gender == VoiceGender.MALE -> 0.88f
-                    else -> 1.05f
+                    matchedGender -> voiceModel.fallbackPitch.coerceIn(0.92f, 1.06f)
+                    voiceModel.gender == VoiceGender.MALE -> (voiceModel.fallbackPitch - 0.04f).coerceIn(0.84f, 0.96f)
+                    else -> (voiceModel.fallbackPitch + 0.03f).coerceIn(1.00f, 1.08f)
                 }
                 tts.setPitch(pitch)
-                tts.setSpeechRate(0.98f)
+                tts.setSpeechRate(voiceModel.fallbackRate.coerceIn(0.92f, 1.04f))
 
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {
@@ -1006,19 +1203,20 @@ class BengaliVoiceEngine(context: Context) {
         return hints.any { it in name }
     }
 
-    private fun pickBestInstalledBengaliVoice(
+    private fun pickBestInstalledVoiceForLanguage(
         allVoices: Set<AndroidTtsVoice>,
-        target: AiVoiceModel
+        target: AiVoiceModel,
+        langCode: String
     ): AndroidTtsVoice? {
-        val bnVoices = allVoices.filter { v ->
-            val isBn = v.locale.language.equals("bn", ignoreCase = true)
+        val matchingVoices = allVoices.filter { v ->
+            val isLang = v.locale.language.equals(langCode, ignoreCase = true)
             val isNotInstalled = v.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) == true
-            isBn && !isNotInstalled
+            isLang && !isNotInstalled
         }
-        if (bnVoices.isEmpty()) return null
+        if (matchingVoices.isEmpty()) return null
 
         // Strongly prefer INSTALLED LOCAL voices over network voices (network TTS voices frequently hang or stay silent)
-        return bnVoices.maxByOrNull { v ->
+        return matchingVoices.maxByOrNull { v ->
             val name = v.name.lowercase(Locale.US)
             var score = 0
             if (!v.isNetworkConnectionRequired && "network" !in name) {
@@ -1150,7 +1348,7 @@ class BengaliVoiceEngine(context: Context) {
 
     private fun buildCacheKey(voiceId: String, spokenText: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$voiceId::$spokenText".toByteArray(Charsets.UTF_8))
+            .digest("v4_human::$voiceId::$spokenText".toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(24)
     }
 

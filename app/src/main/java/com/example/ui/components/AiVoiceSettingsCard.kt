@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +77,8 @@ fun AiVoiceSettingsCard(
     voiceFeedbackEnabled: Boolean,
     selectedVoiceId: String,
     isSpeaking: Boolean,
+    isSynthesizing: Boolean = false,
+    activeVoiceEngineLabel: String = "HD মানুষের কণ্ঠ · Gemini Neural",
     voiceError: String?,
     learnedFactsCount: Int,
     onVoiceFeedbackEnabledChange: (Boolean) -> Unit,
@@ -91,7 +94,7 @@ fun AiVoiceSettingsCard(
     var selectedGenderTab by remember(activeVoice.gender) { mutableStateOf(activeVoice.gender) }
     var previewingVoiceId by remember { mutableStateOf<String?>(null) }
 
-    if (!isSpeaking && previewingVoiceId != null) {
+    if (!isSpeaking && !isSynthesizing && previewingVoiceId != null) {
         previewingVoiceId = null
     }
 
@@ -250,6 +253,33 @@ fun AiVoiceSettingsCard(
                         )
                     }
 
+                    // HD Human Voice Engine Badge
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isDarkMode) Color(0xFF0E1B31) else Color(0xFFECFDF5))
+                            .border(1.dp, MintPrimary.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (isBn) activeVoiceEngineLabel else "HD Human Voice · Gemini Neural",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDarkMode) MintPrimary else Color(0xFF047857),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
                     // Male / Female Segmented Selector
                     Row(
                         modifier = Modifier
@@ -304,19 +334,21 @@ fun AiVoiceSettingsCard(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         shownVoices.forEach { voice ->
                             val isSelected = voice.id.equals(activeVoice.id, ignoreCase = true)
+                            val isThisSynthesizing = isSynthesizing && previewingVoiceId == voice.id
                             val isThisPlaying = isSpeaking && previewingVoiceId == voice.id
                             VoiceModelRow(
                                 voice = voice,
                                 isBn = isBn,
                                 isDarkMode = isDarkMode,
                                 isSelected = isSelected,
+                                isSynthesizing = isThisSynthesizing,
                                 isPlaying = isThisPlaying,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
                                 cardBorder = cardBorder,
                                 onSelect = { onSelectVoice(voice.id) },
                                 onTogglePreview = {
-                                    if (isThisPlaying) {
+                                    if (isThisPlaying || isThisSynthesizing) {
                                         previewingVoiceId = null
                                         onStopVoice()
                                     } else {
@@ -467,6 +499,7 @@ private fun VoiceModelRow(
     isBn: Boolean,
     isDarkMode: Boolean,
     isSelected: Boolean,
+    isSynthesizing: Boolean,
     isPlaying: Boolean,
     textPrimary: Color,
     textSecondary: Color,
@@ -519,14 +552,34 @@ private fun VoiceModelRow(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isBn) voice.displayNameBn else voice.displayNameEn,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (isBn) voice.displayNameBn else voice.displayNameEn,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (voice.isFeaturedHuman) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(MintPrimary.copy(alpha = if (isDarkMode) 0.18f else 0.22f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = if (isBn) "HD বাস্তব" else "HD Human",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDarkMode) MintPrimary else Color(0xFF047857)
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (isBn) voice.toneDescBn else voice.toneDescEn,
                     fontSize = 11.sp,
@@ -542,8 +595,11 @@ private fun VoiceModelRow(
                 .heightIn(min = 36.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(
-                    if (isPlaying) RoseExpense.copy(alpha = 0.16f)
-                    else MintPrimary.copy(alpha = if (isDarkMode) 0.18f else 0.22f)
+                    when {
+                        isPlaying -> RoseExpense.copy(alpha = 0.16f)
+                        isSynthesizing -> Color(0xFF38BDF8).copy(alpha = 0.18f)
+                        else -> MintPrimary.copy(alpha = if (isDarkMode) 0.18f else 0.22f)
+                    }
                 )
                 .clickable(onClick = onTogglePreview)
                 .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -551,22 +607,36 @@ private fun VoiceModelRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                contentDescription = if (isPlaying) "Stop preview" else "Play preview",
-                tint = if (isPlaying) RoseExpense else if (isDarkMode) MintPrimary else Color(0xFF047857),
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = if (isPlaying) {
-                    if (isBn) "থামান" else "Stop"
-                } else {
-                    if (isBn) "শুনুন" else "Play"
-                },
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isPlaying) RoseExpense else if (isDarkMode) MintPrimary else Color(0xFF047857)
-            )
+            if (isSynthesizing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(13.dp),
+                    strokeWidth = 2.dp,
+                    color = Color(0xFF38BDF8)
+                )
+                Text(
+                    text = if (isBn) "তৈরি..." else "Loading...",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF38BDF8)
+                )
+            } else {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlaying) "Stop preview" else "Play preview",
+                    tint = if (isPlaying) RoseExpense else if (isDarkMode) MintPrimary else Color(0xFF047857),
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = if (isPlaying) {
+                        if (isBn) "থামান" else "Stop"
+                    } else {
+                        if (isBn) "শুনুন" else "Play"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isPlaying) RoseExpense else if (isDarkMode) MintPrimary else Color(0xFF047857)
+                )
+            }
         }
     }
 }

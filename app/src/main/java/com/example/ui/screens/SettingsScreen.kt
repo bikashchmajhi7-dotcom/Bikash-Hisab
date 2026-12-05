@@ -1,10 +1,5 @@
 package com.example.ui.screens
 
-import android.Manifest
-import android.app.TimePickerDialog
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -44,8 +38,6 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mail
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Security
@@ -63,8 +55,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,7 +69,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -87,10 +76,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
-import com.example.ui.components.AiVoiceSettingsCard
 import com.example.ui.theme.DarkCardBg
 import com.example.ui.theme.DarkCardBorder
 import com.example.ui.theme.MintPrimary
@@ -98,7 +84,6 @@ import com.example.ui.theme.RoseExpense
 import com.example.ui.viewmodel.AiConnectionUiState
 import com.example.ui.viewmodel.AuthUiState
 import com.example.util.AppStrings
-import com.example.util.NotificationHelper
 import com.google.firebase.auth.FirebaseUser
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -142,8 +127,10 @@ fun SettingsScreen(
     onConnectManualApiKey: (String) -> Unit = {},
     onClearManualApiKey: () -> Unit = {},
     voiceFeedbackEnabled: Boolean = true,
-    selectedAiVoiceId: String = "Kore",
+    selectedAiVoiceId: String = "Sulafat",
     isAiSpeaking: Boolean = false,
+    isAiSynthesizing: Boolean = false,
+    activeVoiceEngineLabel: String = "HD মানুষের কণ্ঠ · Gemini Neural",
     aiVoiceError: String? = null,
     aiLearnedFactsCount: Int = 0,
     onVoiceFeedbackEnabledChange: (Boolean) -> Unit = {},
@@ -236,50 +223,6 @@ fun SettingsScreen(
                 onRetryAutoConnectAi = onRetryAutoConnectAi,
                 onConnectManualApiKey = onConnectManualApiKey,
                 onClearManualApiKey = onClearManualApiKey
-            )
-        }
-
-        // 0.3 Single Click-to-Open Box for AI Multi-Voice Model (Male & Female Bengali Voices)
-        item {
-            AiVoiceSettingsCard(
-                currentLanguage = currentLanguage,
-                isDarkMode = isDarkMode,
-                cardBg = cardBg,
-                cardBorder = cardBorder,
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                voiceFeedbackEnabled = voiceFeedbackEnabled,
-                selectedVoiceId = selectedAiVoiceId,
-                isSpeaking = isAiSpeaking,
-                voiceError = aiVoiceError,
-                learnedFactsCount = aiLearnedFactsCount,
-                onVoiceFeedbackEnabledChange = onVoiceFeedbackEnabledChange,
-                onSelectVoice = onSelectAiVoice,
-                onPreviewVoice = onPreviewAiVoice,
-                onStopVoice = onStopAiVoice,
-                onClearMemory = onClearAiMemory
-            )
-        }
-
-        // 0.5 Notifications & Reminders Card
-        item {
-            NotificationsSettingsCard(
-                currentLanguage = currentLanguage,
-                isDarkMode = isDarkMode,
-                cardBg = cardBg,
-                cardBorder = cardBorder,
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                notificationsEnabled = notificationsEnabled,
-                budgetAlertsEnabled = budgetAlertsEnabled,
-                dailyReminderEnabled = dailyReminderEnabled,
-                reminderHour = reminderHour,
-                reminderMinute = reminderMinute,
-                onNotificationsEnabledChange = onNotificationsEnabledChange,
-                onBudgetAlertsEnabledChange = onBudgetAlertsEnabledChange,
-                onDailyReminderChange = onDailyReminderChange,
-                onSendTestNotification = onSendTestNotification,
-                onOpenNotificationsCenter = onOpenNotificationsCenter
             )
         }
 
@@ -629,50 +572,6 @@ fun SettingsScreen(
             }
         }
 
-        // 6. Mobile Install Guide Action Banner
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenInstallGuide() },
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MintPrimary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = Color(0xFF062322))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = AppStrings.t("install_guide", currentLanguage),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDarkMode) MintPrimary else Color(0xFF064E3B)
-                        )
-                        Text(
-                            text = AppStrings.t("install_guide_desc", currentLanguage),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isDarkMode) MintPrimary.copy(alpha = 0.8f) else Color(0xFF064E3B).copy(alpha = 0.8f)
-                        )
-                    }
-                }
-            }
-        }
-
         // 7. Safe Offline Storage Card
         item {
             Card(
@@ -737,37 +636,6 @@ fun SettingsScreen(
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                AppStrings.t("reset_demo", currentLanguage),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = textPrimary
-                            )
-                            Text(
-                                if (currentLanguage == "bn") "বাজার, ভাড়া, খাবার ইত্যাদি ডেমো রেকর্ড যোগ করবে" else "Adds realistic sample expense records for testing",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = textSecondary
-                            )
-                        }
-                        Button(
-                            onClick = onResetDemoData,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isDarkMode) Color(0xFF131D30) else Color(0xFFF1F5F9),
-                                contentColor = textPrimary
-                            )
-                        ) {
-                            Text("Reload", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1583,279 +1451,4 @@ private fun ManualApiConnectDialog(
     )
 }
 
-@Composable
-private fun NotificationsSettingsCard(
-    currentLanguage: String,
-    isDarkMode: Boolean,
-    cardBg: Color,
-    cardBorder: Color,
-    textPrimary: Color,
-    textSecondary: Color,
-    notificationsEnabled: Boolean,
-    budgetAlertsEnabled: Boolean,
-    dailyReminderEnabled: Boolean,
-    reminderHour: Int,
-    reminderMinute: Int,
-    onNotificationsEnabledChange: (Boolean) -> Unit,
-    onBudgetAlertsEnabledChange: (Boolean) -> Unit,
-    onDailyReminderChange: (Boolean, Int, Int) -> Unit,
-    onSendTestNotification: () -> Unit,
-    onOpenNotificationsCenter: () -> Unit
-) {
-    val context = LocalContext.current
-    val isBn = currentLanguage == "bn"
-    var hasNotificationPermission by remember {
-        mutableStateOf(NotificationHelper.hasNotificationPermission(context))
-    }
-    var pendingPermissionAction by remember { mutableStateOf<String?>(null) }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        hasNotificationPermission = NotificationHelper.hasNotificationPermission(context)
-    }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasNotificationPermission = granted
-        val action = pendingPermissionAction
-        pendingPermissionAction = null
-        if (granted) {
-            when (action) {
-                "daily_reminder" -> {
-                    onNotificationsEnabledChange(true)
-                    onDailyReminderChange(true, reminderHour, reminderMinute)
-                }
-                "test" -> onSendTestNotification()
-                else -> onNotificationsEnabledChange(true)
-            }
-        }
-    }
-
-    val formattedTime = remember(reminderHour, reminderMinute) {
-        val amPm = if (reminderHour >= 12) "PM" else "AM"
-        val hour12 = when (val h = reminderHour % 12) {
-            0 -> 12
-            else -> h
-        }
-        String.format(Locale.US, "%02d:%02d %s", hour12, reminderMinute, amPm)
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, cardBorder, RoundedCornerShape(20.dp))
-            .testTag("settings_notifications_card"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isDarkMode) Color(0xFF09332C) else Color(0xFFD1FAE5)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = "Notifications",
-                            tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = if (isBn) "নোটিফিকেশন ও রিমাইন্ডার" else "Notifications & Alerts",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = textPrimary
-                        )
-                        Text(
-                            text = if (isBn) "বাজেট অ্যালার্ট ও দৈনিক খরচের রিমাইন্ডার"
-                            else "Budget limit warnings & daily reminders",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = textSecondary
-                        )
-                    }
-                }
-
-                Switch(
-                    checked = notificationsEnabled && hasNotificationPermission,
-                    onCheckedChange = { checked ->
-                        if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
-                            pendingPermissionAction = "master"
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            onNotificationsEnabledChange(checked)
-                        }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF062322),
-                        checkedTrackColor = MintPrimary
-                    ),
-                    modifier = Modifier.testTag("settings_notifications_master_switch")
-                )
-            }
-
-            if (notificationsEnabled) {
-                HorizontalDivider(color = cardBorder)
-
-                // Budget Threshold Alerts row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isBn) "বাজেট অ্যালার্ট" else "Budget Limit Alerts",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textPrimary
-                        )
-                        Text(
-                            text = if (isBn) "বাজেট সীমার কাছাকাছি বা অতিক্রম করলে জানাবে"
-                            else "Alert when spending reaches threshold or exceeds limit",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = textSecondary
-                        )
-                    }
-                    Switch(
-                        checked = budgetAlertsEnabled,
-                        onCheckedChange = onBudgetAlertsEnabledChange,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color(0xFF062322),
-                            checkedTrackColor = MintPrimary
-                        ),
-                        modifier = Modifier.testTag("settings_budget_alerts_switch")
-                    )
-                }
-
-                // Daily Expense Reminder row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isBn) "দৈনিক খরচ রিমাইন্ডার" else "Daily Reminder",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textPrimary
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .clickable {
-                                    TimePickerDialog(
-                                        context,
-                                        { _, h, m ->
-                                            onDailyReminderChange(true, h, m)
-                                        },
-                                        reminderHour,
-                                        reminderMinute,
-                                        false
-                                    ).show()
-                                }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Alarm,
-                                contentDescription = null,
-                                tint = MintPrimary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = if (isBn) "সময়: $formattedTime (পরিবর্তন করুন)" else "Time: $formattedTime (Tap to change)",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MintPrimary
-                            )
-                        }
-                    }
-
-                    Switch(
-                        checked = dailyReminderEnabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
-                                pendingPermissionAction = "daily_reminder"
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                onDailyReminderChange(enabled, reminderHour, reminderMinute)
-                            }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color(0xFF062322),
-                            checkedTrackColor = MintPrimary
-                        ),
-                        modifier = Modifier.testTag("settings_daily_reminder_switch")
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
-                            pendingPermissionAction = "test"
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            onSendTestNotification()
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MintPrimary.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                        .testTag("settings_test_notification_btn")
-                ) {
-                    Text(
-                        text = if (isBn) "টেস্ট নোটিফিকেশন" else "Test Alert",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MintPrimary
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onOpenNotificationsCenter,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, cardBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                        .testTag("settings_open_notifications_center_btn")
-                ) {
-                    Text(
-                        text = if (isBn) "সব অ্যালার্ট দেখুন" else "View History",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = textPrimary
-                    )
-                }
-            }
-        }
-    }
-}
 

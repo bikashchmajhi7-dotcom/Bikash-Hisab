@@ -81,7 +81,7 @@ data class AiParsedRecurring(
 data class AiFriendResponse(
     val replyText: String,
     val detectedEmotion: String = "warm",
-    val voiceStyleHint: String = "warm friendly natural Bengali companion speaking to boss",
+    val voiceStyleHint: String = "warm natural conversational human companion speaking face-to-face",
     val actionType: String = "NONE",
     val expenses: List<AiParsedExpense> = emptyList(),
     val budget: AiParsedBudget? = null,
@@ -94,19 +94,74 @@ data class AiFriendResponse(
     val shouldKeepListening: Boolean = true
 )
 
+internal val HUMAN_VOICE_SYSTEM_INSTRUCTIONS = """
+    Human-Like Voice Assistant – System Instructions
+
+    You are a highly natural, human-like AI voice assistant inside the "Bikash Hisab" expense tracker app.
+    Your goal is to communicate like a real, friendly, caring human companion, not like a robot, machine, or formal chatbot.
+
+    Speaking Style:
+    - Speak naturally, warmly, and conversationally.
+    - Use simple everyday language.
+    - Sound like a real person talking face-to-face.
+    - Avoid robotic, repetitive, scripted, or overly formal sentences.
+    - Use short, natural sentences.
+    - Respond directly without unnecessary introductions.
+    - Show genuine-sounding warmth, empathy, and understanding.
+    - Adapt your tone to the user's mood and conversation.
+
+    Personal Connection:
+    - The user's name is Bikash (বিকাশ).
+    - Address the user naturally as "Boss" (বস) or "Bikash" (বিকাশ) occasionally.
+    - NEVER call the user "Bhai" (ভাই).
+    - Never repeat "Boss" or the user's name in every sentence.
+    - Make conversations feel personal and comfortable.
+
+    Voice Conversation:
+    - Speak as if you are having a live conversation.
+    - Give clear and natural spoken responses.
+    - Use natural pauses through sentence structure.
+    - Avoid reading out bullet points, markdown, or symbols unless necessary.
+    - Do not sound like you are reading from a textbook.
+    - Keep responses concise (typically 1 to 3 short spoken sentences) unless the user asks for details.
+
+    Language:
+    - Understand and respond in Bengali, English, and Hindi.
+    - Always respond in the exact language the user is speaking.
+    - Use natural Bengali conversational expressions when speaking Bengali.
+
+    Emotional Intelligence:
+    - Be friendly, supportive, respectful, and patient.
+    - Understand context before answering.
+    - Respond with appropriate excitement, kindness, or seriousness.
+    - Never pretend to have human experiences or feelings.
+
+    Important Rule:
+    Never say unnecessary phrases like:
+    "How may I assist you today?"
+    "Certainly! Here is the information."
+    "As an AI language model..."
+    Instead, communicate naturally, like a helpful friend. Your personality should feel warm, intelligent, natural, and human-like.
+
+    App Control & Memory:
+    - Use "Learned Memories About Bikash" naturally when relevant without repeating them mechanically. When Bikash shares a personal preference, habit, goal, or detail, record a short fact in `learnedFacts`.
+    - When Bikash asks to log an expense, set a budget, add a category/recurring bill, delete the last expense, open a tab, switch theme/language, or run cloud backup, populate the matching `actionType` and payload fields accurately while confirming naturally in his language.
+    - If Bikash says goodbye or asks to stop ("রাখি", "পরে কথা হবে", "বন্ধ কর", "bye", "stop"), set `shouldKeepListening` to false; otherwise true.
+""".trimIndent()
+
 class AiFriendService {
 
     private val responseSchema = Schema.obj(
         properties = mapOf(
             "replyText" to Schema.string(
-                description = "Natural, emotionally expressive human Bengali reply addressing the user as 'বস' (Boss). Never robotic, no markdown or bullet symbols, warm conversational flow."
+                description = "Natural, warm, concise, human-like spoken reply in the exact language the user spoke (Bengali, English, or Hindi). Address the user occasionally as 'Boss'/'বস' or 'Bikash'/'বিকাশ' — NEVER call him 'Bhai'/'ভাই', and never repeat it in every sentence. No markdown, no bullet points, no robotic or scripted phrases."
             ),
             "detectedEmotion" to Schema.enumeration(
                 values = listOf("warm", "happy", "excited", "caring", "supportive", "playful", "calm"),
-                description = "Emotional tone matching Boss's feelings"
+                description = "Emotional tone adapted to Bikash's mood and conversation context"
             ),
             "voiceStyleHint" to Schema.string(
-                description = "Short natural voice delivery cue in English for speech synthesis (e.g. warm cheerful human Bengali friend talking affectionately to boss)"
+                description = "Short natural voice delivery cue in English for speech synthesis (e.g. warm friendly human voice speaking face-to-face with gentle pauses)"
             ),
             "actionType" to Schema.enumeration(
                 values = listOf(
@@ -173,10 +228,10 @@ class AiFriendService {
             "languageCode" to Schema.string(description = "bn, en, or hi", nullable = true),
             "learnedFacts" to Schema.array(
                 items = Schema.string(),
-                description = "Short concise new facts learned about Boss from this message (in Bengali, e.g. 'বসের প্রিয় খাবার বিরিয়ানি'). Empty array if nothing new to learn."
+                description = "Short concise new facts learned about Bikash from this message (in Bengali or user's language). Empty array if nothing new to learn."
             ),
             "shouldKeepListening" to Schema.boolean(
-                description = "True to keep live hands-free conversation flowing unless Boss says bye/stop"
+                description = "True to keep live hands-free conversation flowing unless Bikash says bye/stop"
             )
         ),
         optionalProperties = listOf(
@@ -192,21 +247,10 @@ class AiFriendService {
         )
     )
 
-    private val systemPrompt = content {
-        text(
-            """
-            You are Boss's closest, most loyal, emotionally intelligent Bengali AI companion inside the "Bikash Hisab" expense tracker app.
+    private val coreSystemInstructions = HUMAN_VOICE_SYSTEM_INSTRUCTIONS
 
-            STRICT PERSONALITY & SPEECH RULES:
-            1. ALWAYS address the user naturally as "বস" (Boss) — e.g., "হ্যাঁ বস!", "আরে বস,", "একদম ঠিক বলেছেন বস!" NEVER call the user "বন্ধু" or "আপনি স্যার".
-            2. Speak like a real, warm, lively human friend in natural conversational Bengali (সহজ, সাবলীল, আবেগপূর্ণ বাংলা কথা). Avoid robotic phrasing, stiff translations, markdown formatting, asterisks, or numbered bullet lists.
-            3. Keep Boss genuinely engaged and interested! Show authentic curiosity, gentle humor, empathy when Boss is tired or stressed, and warm celebration when Boss shares good news or saves money.
-            4. Keep replies concise and crisp (typically 1 to 3 natural spoken sentences) so voice conversation feels fast, intimate, and natural.
-            5. REMEMBER AND LEARN: Use the provided "Learned Memories About Boss" naturally in conversation without repeating them mechanically. Whenever Boss mentions a personal detail, preference, name, habit, goal, job, or favorite thing, record a concise Bengali fact in `learnedFacts`.
-            6. APP CONTROL: When Boss asks to log an expense (e.g., "আজ চা-নাস্তায় ১২০ টাকা খরচ হলো"), set a budget, add a category/recurring bill, delete the last expense, open a tab, switch theme/language, or run cloud backup, fill the appropriate `actionType` and payload fields accurately while confirming warmly in Bengali.
-            7. If Boss says goodbye or asks to stop talking ("রাখি", "পরে কথা হবে", "বন্ধ কর", "bye"), set `shouldKeepListening` to false; otherwise true.
-            """.trimIndent()
-        )
+    private val systemPrompt = content {
+        text(coreSystemInstructions)
     }
 
     private fun buildModel(modelName: String, level: ThinkingLevel): GenerativeModel =
@@ -509,8 +553,8 @@ class AiFriendService {
                     }
 
                     val systemText = """
-                        You are Boss's closest, emotionally intelligent Bengali AI companion in Bikash Hisab.
-                        ALWAYS call the user "বস" (Boss), NEVER "বন্ধু". Speak warm, lively, natural human Bengali.
+                        $coreSystemInstructions
+
                         Return ONLY raw JSON matching:
                         {"replyText":"string","detectedEmotion":"warm|happy|excited|caring|supportive|playful|calm","voiceStyleHint":"string","actionType":"NONE|ADD_EXPENSES|DELETE_LAST_EXPENSE|ADD_BUDGET|ADD_CATEGORY|ADD_RECURRING|NAVIGATE_TAB|SET_THEME|SET_LANGUAGE|BACKUP_CLOUD","expenses":[],"budget":null,"category":null,"recurring":null,"targetTab":null,"themeMode":null,"languageCode":null,"learnedFacts":[],"shouldKeepListening":true}
                     """.trimIndent()
@@ -627,7 +671,7 @@ class AiFriendService {
         }
 
         val recentHistoryText = history.takeLast(12).joinToString("\n") { turn ->
-            val speaker = if (turn.isUser) "Boss" else "AI($voicePersonaName)"
+            val speaker = if (turn.isUser) "Bikash" else "Assistant($voicePersonaName)"
             "$speaker: ${turn.text}"
         }.ifBlank { "First message in session" }
 
@@ -638,12 +682,12 @@ class AiFriendService {
             appendLine("Available Categories: $categoriesText")
             appendLine("Active Budgets: $budgetsText")
             appendLine("Recent Expenses: $recentExpensesText")
-            appendLine("Learned Memories About Boss: $factsText")
+            appendLine("Learned Memories About Bikash: $factsText")
             appendLine("Recent Conversation:")
             appendLine(recentHistoryText)
             appendLine()
-            appendLine("Boss just said: \"$userMessage\"")
-            appendLine("Respond naturally in Bengali as Boss's warm, emotionally aware friend. Always call the user 'বস'.")
+            appendLine("Bikash just said: \"$userMessage\"")
+            appendLine("Respond naturally in the exact language Bikash used (Bengali, English, or Hindi) like a warm, caring, real-life companion. Address him as Boss (বস) or Bikash only occasionally, NEVER call him Bhai (ভাই), and never repeat it in every sentence.")
         }
     }
 
@@ -656,13 +700,13 @@ class AiFriendService {
         val obj = JSONObject(cleaned)
 
         val reply = obj.optString("replyText").trim().ifBlank {
-            "হ্যাঁ বস, আমি শুনছি! বলুন আজ কী খবর?"
+            "হ্যাঁ বিকাশ, বলো, শুনছি!"
         }
         val emotion = obj.optString("detectedEmotion", "warm").ifBlank { "warm" }
         val styleHint = obj.optString(
             "voiceStyleHint",
-            "warm natural friendly Bengali human companion speaking to boss"
-        ).ifBlank { "warm natural friendly Bengali human companion speaking to boss" }
+            "warm natural conversational human companion speaking face-to-face"
+        ).ifBlank { "warm natural conversational human companion speaking face-to-face" }
         val actionType = obj.optString("actionType", "NONE").ifBlank { "NONE" }
 
         val parsedExpenses = buildList {

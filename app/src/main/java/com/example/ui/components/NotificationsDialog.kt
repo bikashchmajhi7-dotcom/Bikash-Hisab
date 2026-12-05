@@ -1,9 +1,11 @@
 package com.example.ui.components
 
 import android.Manifest
+import android.app.TimePickerDialog
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +41,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +79,14 @@ fun NotificationsDialog(
     isOpen: Boolean,
     notifications: List<NotificationEntity>,
     language: String,
+    notificationsEnabled: Boolean = true,
+    budgetAlertsEnabled: Boolean = true,
+    dailyReminderEnabled: Boolean = false,
+    reminderHour: Int = 21,
+    reminderMinute: Int = 0,
+    onNotificationsEnabledChange: (Boolean) -> Unit = {},
+    onBudgetAlertsEnabledChange: (Boolean) -> Unit = {},
+    onDailyReminderChange: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onClose: () -> Unit,
     onMarkRead: (Long) -> Unit,
     onMarkAllRead: () -> Unit,
@@ -88,6 +100,8 @@ fun NotificationsDialog(
 
     val context = LocalContext.current
     val isBn = language == "bn"
+    var showAlertSettings by remember { mutableStateOf(true) }
+    var pendingPermissionAction by remember { mutableStateOf<String?>(null) }
     var hasPermission by remember {
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
     }
@@ -102,9 +116,27 @@ fun NotificationsDialog(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasPermission = granted
+        val action = pendingPermissionAction
+        pendingPermissionAction = null
         if (granted) {
-            onSendTestNotification()
+            when (action) {
+                "daily_reminder" -> {
+                    onNotificationsEnabledChange(true)
+                    onDailyReminderChange(true, reminderHour, reminderMinute)
+                }
+                "master" -> onNotificationsEnabledChange(true)
+                else -> onSendTestNotification()
+            }
         }
+    }
+
+    val formattedTime = remember(reminderHour, reminderMinute) {
+        val amPm = if (reminderHour >= 12) "PM" else "AM"
+        val hour12 = when (val h = reminderHour % 12) {
+            0 -> 12
+            else -> h
+        }
+        String.format(Locale.US, "%02d:%02d %s", hour12, reminderMinute, amPm)
     }
 
     Dialog(
@@ -114,7 +146,7 @@ fun NotificationsDialog(
         Card(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.82f)
+                .fillMaxHeight(0.84f)
                 .clip(RoundedCornerShape(24.dp))
                 .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(24.dp))
                 .testTag("notifications_dialog"),
@@ -152,8 +184,8 @@ fun NotificationsDialog(
                         }
                         Column {
                             Text(
-                                text = if (isBn) "নোটিফিকেশন" else "Notifications",
-                                fontSize = 18.sp,
+                                text = if (isBn) "নোটিফিকেশন ও অ্যালার্ট" else "Notifications & Alerts",
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
@@ -168,16 +200,13 @@ fun NotificationsDialog(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
-                            onClick = {
-                                onClose()
-                                onOpenSettings()
-                            },
+                            onClick = { showAlertSettings = !showAlertSettings },
                             modifier = Modifier.testTag("notifications_settings_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
-                                contentDescription = "Notification Settings",
-                                tint = Color(0xFF94A3B8),
+                                contentDescription = "Toggle Alert Settings",
+                                tint = if (showAlertSettings) MintPrimary else Color(0xFF94A3B8),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -194,134 +223,297 @@ fun NotificationsDialog(
                     }
                 }
 
-                // Android 13+ permission banner if not granted
-                if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(AmberAccent.copy(alpha = 0.14f))
-                            .border(1.dp, AmberAccent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (isBn) "ফোন নোটিফিকেশন পেতে অনুমতি দিন"
-                            else "Allow notification permission for alerts",
-                            fontSize = 12.sp,
-                            color = Color.White,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MintPrimary, contentColor = Color(0xFF062322)),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(if (isBn) "অনুমতি দিন" else "Allow", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Action Toolbar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Scrollable Notifications & Alerts Settings + Alert History
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                onSendTestNotification()
+                    // Android 13+ permission banner if not granted
+                    if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(AmberAccent.copy(alpha = 0.14f))
+                                    .border(1.dp, AmberAccent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isBn) "ফোন নোটিফিকেশন পেতে অনুমতি দিন"
+                                    else "Allow notification permission for alerts",
+                                    fontSize = 12.sp,
+                                    color = Color.White,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        pendingPermissionAction = "test"
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MintPrimary, contentColor = Color(0xFF062322)),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(if (isBn) "অনুমতি দিন" else "Allow", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).testTag("send_test_notification_btn")
-                    ) {
-                        Icon(Icons.Default.Notifications, contentDescription = null, tint = MintPrimary, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isBn) "টেস্ট নোটিফিকেশন" else "Test Alert",
-                            fontSize = 11.5.sp,
-                            color = MintPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    if (notifications.isNotEmpty()) {
-                        TextButton(
-                            onClick = onMarkAllRead,
-                            modifier = Modifier.testTag("mark_all_read_btn")
-                        ) {
-                            Icon(Icons.Default.DoneAll, contentDescription = null, tint = Color(0xFFCBD5E1), modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isBn) "সব পঠিত" else "Read All", fontSize = 11.5.sp, color = Color(0xFFCBD5E1))
-                        }
-
-                        TextButton(
-                            onClick = onClearAll,
-                            modifier = Modifier.testTag("clear_all_notifications_btn")
-                        ) {
-                            Text(if (isBn) "মুছুন" else "Clear", fontSize = 11.5.sp, color = RoseExpense)
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = Color(0xFF1E293B))
-                Spacer(modifier = Modifier.height(8.dp))
+                    // Notifications & Alerts Controls Card (Moved here from Settings)
+                    item {
+                        AnimatedVisibility(visible = showAlertSettings) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF101B2E))
+                                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+                                    .padding(14.dp)
+                                    .testTag("settings_notifications_card"),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isBn) "নোটিফিকেশন ও রিমাইন্ডার" else "Notifications & Alerts",
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = if (isBn) "বাজেট অ্যালার্ট ও দৈনিক খরচের রিমাইন্ডার"
+                                            else "Budget limit warnings & daily reminders",
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF94A3B8)
+                                        )
+                                    }
+                                    Switch(
+                                        checked = notificationsEnabled && hasPermission,
+                                        onCheckedChange = { checked ->
+                                            if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
+                                                pendingPermissionAction = "master"
+                                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                onNotificationsEnabledChange(checked)
+                                            }
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color(0xFF062322),
+                                            checkedTrackColor = MintPrimary
+                                        ),
+                                        modifier = Modifier.testTag("settings_notifications_master_switch")
+                                    )
+                                }
 
-                if (notifications.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF132235)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = null,
-                                tint = Color(0xFF64748B),
-                                modifier = Modifier.size(30.dp)
-                            )
+                                if (notificationsEnabled) {
+                                    HorizontalDivider(color = Color(0xFF1E293B))
+
+                                    // Budget Limit Alerts Switch
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (isBn) "বাজেট অ্যালার্ট" else "Budget Limit Alerts",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = if (isBn) "বাজেট সীমার কাছাকাছি বা অতিক্রম করলে জানাবে"
+                                                else "Alert when spending reaches threshold or exceeds limit",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF94A3B8)
+                                            )
+                                        }
+                                        Switch(
+                                            checked = budgetAlertsEnabled,
+                                            onCheckedChange = onBudgetAlertsEnabledChange,
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color(0xFF062322),
+                                                checkedTrackColor = MintPrimary
+                                            ),
+                                            modifier = Modifier.testTag("settings_budget_alerts_switch")
+                                        )
+                                    }
+
+                                    // Daily Expense Reminder Switch + Time Picker
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (isBn) "দৈনিক খরচ রিমাইন্ডার" else "Daily Reminder",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier
+                                                    .padding(top = 2.dp)
+                                                    .clickable {
+                                                        TimePickerDialog(
+                                                            context,
+                                                            { _, h, m ->
+                                                                onDailyReminderChange(true, h, m)
+                                                            },
+                                                            reminderHour,
+                                                            reminderMinute,
+                                                            false
+                                                        ).show()
+                                                    }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Alarm,
+                                                    contentDescription = null,
+                                                    tint = MintPrimary,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = if (isBn) "সময়: $formattedTime (পরিবর্তন করুন)"
+                                                    else "Time: $formattedTime (Tap to change)",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MintPrimary
+                                                )
+                                            }
+                                        }
+
+                                        Switch(
+                                            checked = dailyReminderEnabled,
+                                            onCheckedChange = { enabled ->
+                                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
+                                                    pendingPermissionAction = "daily_reminder"
+                                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                } else {
+                                                    onDailyReminderChange(enabled, reminderHour, reminderMinute)
+                                                }
+                                            },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color(0xFF062322),
+                                                checkedTrackColor = MintPrimary
+                                            ),
+                                            modifier = Modifier.testTag("settings_daily_reminder_switch")
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (isBn) "কোনো নোটিফিকেশন নেই" else "No notifications yet",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (isBn) "বাজেট অ্যালার্ট ও দৈনিক রিমাইন্ডার এখানে দেখাবে"
-                            else "Budget alerts & daily reminders appear here",
-                            fontSize = 12.sp,
-                            color = Color(0xFF94A3B8)
-                        )
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+
+                    // Action Toolbar
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
+                                        pendingPermissionAction = "test"
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onSendTestNotification()
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("send_test_notification_btn")
+                            ) {
+                                Icon(Icons.Default.Notifications, contentDescription = null, tint = MintPrimary, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isBn) "টেস্ট নোটিফিকেশন" else "Test Alert",
+                                    fontSize = 11.5.sp,
+                                    color = MintPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            if (notifications.isNotEmpty()) {
+                                TextButton(
+                                    onClick = onMarkAllRead,
+                                    modifier = Modifier.testTag("mark_all_read_btn")
+                                ) {
+                                    Icon(Icons.Default.DoneAll, contentDescription = null, tint = Color(0xFFCBD5E1), modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (isBn) "সব পঠিত" else "Read All", fontSize = 11.5.sp, color = Color(0xFFCBD5E1))
+                                }
+
+                                TextButton(
+                                    onClick = onClearAll,
+                                    modifier = Modifier.testTag("clear_all_notifications_btn")
+                                ) {
+                                    Text(if (isBn) "মুছুন" else "Clear", fontSize = 11.5.sp, color = RoseExpense)
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        HorizontalDivider(color = Color(0xFF1E293B))
+                    }
+
+                    if (notifications.isEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 26.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF132235)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Notifications,
+                                        contentDescription = null,
+                                        tint = Color(0xFF64748B),
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = if (isBn) "কোনো নোটিফিকেশন নেই" else "No notifications yet",
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (isBn) "বাজেট অ্যালার্ট ও দৈনিক রিমাইন্ডার এখানে দেখাবে"
+                                    else "Budget alerts & daily reminders appear here",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF94A3B8)
+                                )
+                            }
+                        }
+                    } else {
                         items(notifications, key = { it.id }) { item ->
                             val (iconVec, tintColor) = when (item.type) {
                                 "budget_exceeded" -> Icons.Default.Warning to RoseExpense

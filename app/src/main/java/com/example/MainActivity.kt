@@ -24,6 +24,7 @@ import com.example.ui.components.AddCategoryDialog
 import com.example.ui.components.AddExpenseDialog
 import com.example.ui.components.AddRecurringDialog
 import com.example.ui.components.AiFriendDialog
+import com.example.ui.components.AiMinimizedSidePill
 import com.example.ui.components.AppBottomNav
 import com.example.ui.components.AppHeader
 import com.example.ui.components.DeleteConfirmDialog
@@ -118,11 +119,14 @@ fun MainAppContent(
     val previewPhotoPath by viewModel.previewPhotoPath.collectAsStateWithLifecycle()
     val aiConnectionState by viewModel.aiConnectionState.collectAsStateWithLifecycle()
     val showAiFriendDialog by viewModel.showAiFriendDialog.collectAsStateWithLifecycle()
+    val isAiFriendMinimized by viewModel.isAiFriendMinimized.collectAsStateWithLifecycle()
     val aiFriendUiState by viewModel.aiFriendUiState.collectAsStateWithLifecycle()
     val isAiSpeaking by viewModel.isAiSpeaking.collectAsStateWithLifecycle()
     val isAiSynthesizing by viewModel.isAiSynthesizing.collectAsStateWithLifecycle()
     val aiSpeechLevel by viewModel.aiSpeechLevel.collectAsStateWithLifecycle()
     val aiVoiceError by viewModel.aiVoiceError.collectAsStateWithLifecycle()
+    val activeVoiceEngineLabel by viewModel.activeVoiceEngineLabel.collectAsStateWithLifecycle()
+    val geminiLiveState by viewModel.geminiLiveState.collectAsStateWithLifecycle()
 
     // Back handling: If on secondary tab, back button returns to dashboard
     BackHandler(enabled = currentTab != "dashboard") {
@@ -134,10 +138,14 @@ fun MainAppContent(
         topBar = {
             if (currentTab != "categories" && currentTab != "budgets") {
                 AppHeader(
-                    title = if (currentTab == "dashboard") "Bikash Hisab" else AppStrings.t(currentTab, settings.language),
+                    title = if (currentTab == "dashboard") settings.appHeaderTitle else AppStrings.t(currentTab, settings.language),
                     isDarkMode = isDark,
                     unreadNotificationCount = unreadNotificationCount,
-                    onNotificationClick = { viewModel.showNotificationsDialog.value = true }
+                    onNotificationClick = { viewModel.showNotificationsDialog.value = true },
+                    userPhotoUrl = authUser?.photoUrl?.toString(),
+                    userDisplayName = authUser?.displayName,
+                    isTitleEditable = currentTab == "dashboard",
+                    onTitleEdited = { newTitle -> viewModel.setAppHeaderTitle(newTitle) }
                 )
             }
         }
@@ -356,6 +364,8 @@ fun MainAppContent(
                         voiceFeedbackEnabled = settings.voiceFeedbackEnabled,
                         selectedAiVoiceId = settings.aiVoiceName,
                         isAiSpeaking = isAiSpeaking,
+                        isAiSynthesizing = isAiSynthesizing,
+                        activeVoiceEngineLabel = activeVoiceEngineLabel,
                         aiVoiceError = aiVoiceError,
                         aiLearnedFactsCount = aiFriendUiState.learnedFacts.size,
                         onVoiceFeedbackEnabledChange = { viewModel.setVoiceFeedbackEnabled(it) },
@@ -381,6 +391,18 @@ fun MainAppContent(
                 isDarkMode = isDark,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
+
+            // Compact minimized AI side pill (keeps Gemini Live call running while browsing the app)
+            if (showAiFriendDialog && isAiFriendMinimized) {
+                AiMinimizedSidePill(
+                    geminiLiveState = geminiLiveState,
+                    isAiSpeaking = isAiSpeaking,
+                    selectedVoiceId = settings.aiVoiceName,
+                    onExpand = { viewModel.expandAiFriendDialog() },
+                    onClose = { viewModel.closeAiFriendDialog() },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+            }
         }
     }
 
@@ -414,6 +436,16 @@ fun MainAppContent(
         isOpen = showNotificationsDialog,
         notifications = notifications,
         language = settings.language,
+        notificationsEnabled = settings.notificationsEnabled,
+        budgetAlertsEnabled = settings.budgetAlertsEnabled,
+        dailyReminderEnabled = settings.dailyReminderEnabled,
+        reminderHour = settings.reminderHour,
+        reminderMinute = settings.reminderMinute,
+        onNotificationsEnabledChange = { viewModel.setNotificationsEnabled(it) },
+        onBudgetAlertsEnabledChange = { viewModel.setBudgetAlertsEnabled(it) },
+        onDailyReminderChange = { enabled, hour, minute ->
+            viewModel.setDailyReminder(enabled, hour, minute)
+        },
         onClose = { viewModel.showNotificationsDialog.value = false },
         onMarkRead = { id -> viewModel.markNotificationRead(id) },
         onMarkAllRead = { viewModel.markAllNotificationsRead() },
@@ -498,7 +530,9 @@ fun MainAppContent(
 
     AiFriendDialog(
         isOpen = showAiFriendDialog,
+        isMinimized = isAiFriendMinimized,
         uiState = aiFriendUiState,
+        geminiLiveState = geminiLiveState,
         isAiSpeaking = isAiSpeaking,
         isAiSynthesizing = isAiSynthesizing,
         aiSpeechLevel = aiSpeechLevel,
@@ -506,8 +540,11 @@ fun MainAppContent(
         voiceFeedbackEnabled = settings.voiceFeedbackEnabled,
         selectedVoiceId = settings.aiVoiceName,
         isApiConnected = aiConnectionState.isConnected,
+        onMinimize = { viewModel.minimizeAiFriendDialog() },
         onClose = { viewModel.closeAiFriendDialog() },
         onSendMessage = { viewModel.sendAiFriendMessage(it) },
+        onStartLiveCall = { viewModel.startGeminiLiveCall() },
+        onStopLiveCall = { viewModel.stopGeminiLiveCall() },
         onListeningChanged = { viewModel.setAiListening(it) },
         onLiveTranscriptChanged = { viewModel.updateLiveUserTranscript(it) },
         onStopVoice = { viewModel.stopAiVoice() },
