@@ -93,6 +93,14 @@
           "type": "string",
           "description": "Optional notes"
         },
+        "photoPath": {
+          "type": "string",
+          "description": "Optional local receipt photo path"
+        },
+        "localCreatedAt": {
+          "type": "integer",
+          "description": "Original local creation epoch milliseconds"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -177,6 +185,268 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SelfAttendanceBackup": {
+      "title": "SelfAttendanceBackup",
+      "description": "Cloud backup snapshot of a user's Self Attendance records, settings, leave quotas, salary rules, and adjustments",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Self Attendance workplace/subject title"
+        },
+        "targetPercent": {
+          "type": "integer",
+          "description": "Target attendance percentage (1-100)"
+        },
+        "daysJson": {
+          "type": "string",
+          "description": "Serialized JSON array of marked attendance days"
+        },
+        "quotasJson": {
+          "type": "string",
+          "description": "Serialized JSON object of leave balance quotas"
+        },
+        "salaryRulesJson": {
+          "type": "string",
+          "description": "Serialized JSON object of salary calculation rules"
+        },
+        "salaryAdjustmentsJson": {
+          "type": "string",
+          "description": "Serialized JSON array of advances, deductions, and bonuses"
+        },
+        "hideInsights": {
+          "type": "boolean",
+          "description": "Whether insights summary below the calendar is hidden"
+        },
+        "dayCount": {
+          "type": "integer",
+          "description": "Total number of marked attendance days in snapshot"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "targetPercent",
+        "daysJson",
+        "quotasJson",
+        "salaryRulesJson",
+        "salaryAdjustmentsJson",
+        "hideInsights",
+        "dayCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NotesBackup": {
+      "title": "NotesBackup",
+      "description": "Cloud backup snapshot of a user's personal notes, checklists, and custom note categories",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "notesJson": {
+          "type": "string",
+          "description": "Serialized JSON array of user notes and checklists"
+        },
+        "noteCount": {
+          "type": "integer",
+          "description": "Total number of notes in snapshot"
+        },
+        "customCategoriesJson": {
+          "type": "string",
+          "description": "Optional serialized JSON array of custom note category tabs"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        }
+      },
+      "required": [
+        "userId",
+        "notesJson",
+        "noteCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecentlyDeletedBackup": {
+      "title": "RecentlyDeletedBackup",
+      "description": "Cloud backup snapshot of a user's active Recently Deleted trash bin items",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "itemsJson": {
+          "type": "string",
+          "description": "Serialized JSON array of active recently deleted items"
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Total count of active recently deleted items"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        }
+      },
+      "required": [
+        "userId",
+        "itemsJson",
+        "itemCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppStateBackup": {
+      "title": "AppStateBackup",
+      "description": "Cloud backup of categories, recurring bills, notifications, AI memory, app settings, and salted wipe password credentials",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "categoriesJson": {
+          "type": "string",
+          "description": "Serialized JSON array of categories"
+        },
+        "recurringJson": {
+          "type": "string",
+          "description": "Serialized JSON array of recurring bills"
+        },
+        "notificationsJson": {
+          "type": "string",
+          "description": "Serialized JSON array of in-app notifications"
+        },
+        "aiHistoryJson": {
+          "type": "string",
+          "description": "Serialized JSON array of AI friend conversation history"
+        },
+        "aiLearnedFactsJson": {
+          "type": "string",
+          "description": "Serialized JSON array of AI learned user facts"
+        },
+        "aiRecentMood": {
+          "type": "string",
+          "description": "Recent AI companion mood"
+        },
+        "settingsJson": {
+          "type": "string",
+          "description": "Serialized JSON object of user preferences including theme appearance and language"
+        },
+        "wipePasswordSalt": {
+          "type": "string",
+          "description": "Optional hex salt for Data Management password verification"
+        },
+        "wipePasswordHash": {
+          "type": "string",
+          "description": "Optional SHA-256 hex digest for Data Management password verification"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        }
+      },
+      "required": [
+        "userId",
+        "categoriesJson",
+        "recurringJson",
+        "notificationsJson",
+        "aiHistoryJson",
+        "aiLearnedFactsJson",
+        "aiRecentMood",
+        "settingsJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MediaFileBackup": {
+      "title": "MediaFileBackup",
+      "description": "Cloud backup of compressed receipt images, note photos, sketches, or voice clips",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "relativeDir": {
+          "type": "string",
+          "description": "receipts or note_media"
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Original filename on device"
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of stored media file"
+        },
+        "dataBase64": {
+          "type": "string",
+          "description": "Base64-encoded binary content"
+        },
+        "byteSize": {
+          "type": "integer",
+          "description": "Original binary payload size in bytes"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        }
+      },
+      "required": [
+        "userId",
+        "relativeDir",
+        "fileName",
+        "mimeType",
+        "dataBase64",
+        "byteSize",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -197,6 +467,36 @@
         "$ref": "#/entities/SyncedBudget"
       },
       "description": "User-scoped cloud backup of budget records"
+    },
+    "/users/{userId}/selfAttendance/{docId}": {
+      "schema": {
+        "$ref": "#/entities/SelfAttendanceBackup"
+      },
+      "description": "User-scoped cloud backup snapshot of Self Attendance records and settings"
+    },
+    "/users/{userId}/notesBackup/{docId}": {
+      "schema": {
+        "$ref": "#/entities/NotesBackup"
+      },
+      "description": "User-scoped cloud backup snapshot of user notes, checklists, and custom categories"
+    },
+    "/users/{userId}/recentlyDeleted/{docId}": {
+      "schema": {
+        "$ref": "#/entities/RecentlyDeletedBackup"
+      },
+      "description": "User-scoped cloud backup snapshot of Recently Deleted trash items"
+    },
+    "/users/{userId}/appState/{docId}": {
+      "schema": {
+        "$ref": "#/entities/AppStateBackup"
+      },
+      "description": "User-scoped cloud backup of categories, recurring bills, notifications, AI memory, settings, and wipe password hash"
+    },
+    "/users/{userId}/mediaBackup/{mediaId}": {
+      "schema": {
+        "$ref": "#/entities/MediaFileBackup"
+      },
+      "description": "User-scoped cloud backup of receipt images and note media files"
     }
   }
 }

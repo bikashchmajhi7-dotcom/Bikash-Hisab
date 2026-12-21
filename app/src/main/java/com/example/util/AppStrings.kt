@@ -9,6 +9,12 @@ object AppStrings {
         }
     }
 
+    fun pick(lang: String, en: String, bn: String, hi: String): String = when (lang) {
+        "bn" -> bn
+        "hi" -> hi
+        else -> en
+    }
+
     private fun getEnglish(key: String): String = when (key) {
         "app_title" -> "Bikash Hisab"
         "app_tagline" -> "Smart Expense & Budget Tracker"
@@ -63,9 +69,14 @@ object AppStrings {
         "add_recurring" -> "New Recurring Bill"
         "record_now" -> "Record Now"
         "record_again" -> "Log Again"
-        "currency_setting" -> "Base Currency Standard"
         "language_setting" -> "App Language"
         "theme_setting" -> "Theme Appearance"
+        "theme_dark" -> "Dark"
+        "theme_light" -> "Light"
+        "theme_system" -> "System"
+        "theme_dark_desc" -> "Dark (Black Theme)"
+        "theme_light_desc" -> "Light (White Theme)"
+        "theme_system_desc" -> "System Default (Follows Phone)"
         "reset_demo" -> "Reload Sample Data"
         "wipe_data" -> "Clear All Records"
         "install_guide" -> "Mobile Installation & APK"
@@ -73,6 +84,13 @@ object AppStrings {
         "no_expenses" -> "No expenses recorded yet"
         "quick_add" -> "Quick Add"
         "safe_offline" -> "100% Offline & Private"
+        "recently_deleted" -> "Recently Deleted"
+        "recently_deleted_desc" -> "Recover deleted items within 30 days"
+        "legal_section" -> "Legal & Privacy"
+        "privacy_policy" -> "Privacy Policy"
+        "privacy_policy_desc" -> "How your local & Google Drive data is protected"
+        "terms_conditions" -> "Terms & Conditions"
+        "terms_conditions_desc" -> "Usage terms, backups, and data ownership"
         else -> key
     }
 
@@ -130,9 +148,14 @@ object AppStrings {
         "add_recurring" -> "নতুন নিয়মিত বিল"
         "record_now" -> "এখনই যুক্ত করুন"
         "record_again" -> "পুনরায় যুক্ত"
-        "currency_setting" -> "বেস কারেন্সি স্ট্যান্ডার্ড"
         "language_setting" -> "অ্যাপের ভাষা পরিবর্তন"
         "theme_setting" -> "থিম ও ডিসপ্লে"
+        "theme_dark" -> "ডার্ক"
+        "theme_light" -> "লাইট"
+        "theme_system" -> "সিস্টেম"
+        "theme_dark_desc" -> "ডার্ক (ব্ল্যাক থিম)"
+        "theme_light_desc" -> "লাইট (হোয়াইট থিম)"
+        "theme_system_desc" -> "সিস্টেম অনুযায়ী (ফোনের থিম)"
         "reset_demo" -> "নমুনা ডাটা লোড করুন"
         "wipe_data" -> "সকল ডাটা মুছুন"
         "install_guide" -> "মোবাইল ইনস্টলেশন ও APK"
@@ -140,6 +163,13 @@ object AppStrings {
         "no_expenses" -> "কোন খরচ পাওয়া যায়নি"
         "quick_add" -> "কুইক অ্যাড"
         "safe_offline" -> "১০০% অফলাইন ও নিরাপদ"
+        "recently_deleted" -> "সম্প্রতি মুছে ফেলা"
+        "recently_deleted_desc" -> "৩০ দিনের মধ্যে ডিলিট হওয়া ডাটা রিস্টোর করুন"
+        "legal_section" -> "গোপনীয়তা ও শর্তাবলী"
+        "privacy_policy" -> "প্রাইভেসি পলিসি (Privacy Policy)"
+        "privacy_policy_desc" -> "আপনার লোকাল ও Google Drive ডাটা কীভাবে সুরক্ষিত থাকে"
+        "terms_conditions" -> "শর্তাবলী (Terms & Conditions)"
+        "terms_conditions_desc" -> "অ্যাপ ব্যবহারের নিয়ম, ব্যাকআপ ও ডাটার মালিকানা"
         else -> getEnglish(key)
     }
 
@@ -197,9 +227,14 @@ object AppStrings {
         "add_recurring" -> "नया बिल"
         "record_now" -> "अभी जोड़ें"
         "record_again" -> "पुनः जोड़ें"
-        "currency_setting" -> "मुद्रा चयन"
         "language_setting" -> "ऐप भाषा बदलें"
         "theme_setting" -> "थीम"
+        "theme_dark" -> "डार्क"
+        "theme_light" -> "लाइट"
+        "theme_system" -> "सिस्टम"
+        "theme_dark_desc" -> "डार्क (ब्लैक थीम)"
+        "theme_light_desc" -> "लाइट (व्हाइट थीम)"
+        "theme_system_desc" -> "सिस्टम अनुसार (फ़ोन थीम)"
         "reset_demo" -> "सैंपल डेटा लोड करें"
         "wipe_data" -> "सभी डेटा हटाएं"
         "install_guide" -> "मोबाइल इंस्टॉलेशन व APK"
@@ -207,6 +242,13 @@ object AppStrings {
         "no_expenses" -> "कोई खर्च नहीं मिला"
         "quick_add" -> "त्वरित जोड़ें"
         "safe_offline" -> "100% सुरक्षित और ऑफलाइन"
+        "recently_deleted" -> "हाल ही में हटाए गए"
+        "recently_deleted_desc" -> "30 दिनों के भीतर हटाए गए आइटम वापस पाएं"
+        "legal_section" -> "गोपनीयता और शर्तें"
+        "privacy_policy" -> "गोपनीयता नीति (Privacy Policy)"
+        "privacy_policy_desc" -> "आपका लोकल और Google Drive डेटा कैसे सुरक्षित रहता है"
+        "terms_conditions" -> "नियम और शर्तें (Terms & Conditions)"
+        "terms_conditions_desc" -> "ऐप उपयोग के नियम, बैकअप और डेटा स्वामित्व"
         else -> getEnglish(key)
     }
 }

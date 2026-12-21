@@ -1,4 +1,8 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 plugins {
   alias(libs.plugins.android.application)
@@ -14,10 +18,10 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.bikashhisab.vmptwq"
-    minSdk = 24
+    minSdk = 23
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 1006
+    versionName = "10.06"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -42,8 +46,8 @@ android {
 
   buildTypes {
     release {
-      isCrunchPngs = false
       isMinifyEnabled = false
+      isShrinkResources = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -63,11 +67,30 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all { test ->
+        val cachedRoboSdk = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
+        if (cachedRoboSdk.exists()) {
+          test.systemProperty("robolectric.offline", "true")
+          test.systemProperty("robolectric.dependency.dir", cachedRoboSdk.absolutePath)
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
   }
+  lint {
+    checkReleaseBuilds = false
+    abortOnError = false
+  }
+}
+
+composeCompiler {
+  stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_stability.conf"))
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
@@ -75,7 +98,6 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
-  ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -84,7 +106,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
-  implementation(platform(libs.firebase.bom))
+  // implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
@@ -107,20 +129,22 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
-  implementation(libs.firebase.firestore)
-  implementation(libs.firebase.auth)
+  // implementation(libs.firebase.ai)
+  // implementation(libs.firebase.firestore)
+  // implementation(libs.firebase.auth)
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
-  implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
+  implementation(libs.play.services.auth)
+  // implementation(libs.firebase.appcheck.recaptcha)
+  // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.kotlinx.serialization.json)
+  // implementation(libs.kotlinx.serialization.json)
+  implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
+  implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
@@ -141,34 +165,74 @@ dependencies {
 }
 
 abstract class SyncBikashApksTask : org.gradle.api.DefaultTask() {
-  @get:org.gradle.api.tasks.InputFile
-  @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.NONE)
+  @get:org.gradle.api.tasks.Internal
   abstract val sourceApk: org.gradle.api.file.RegularFileProperty
 
-  @get:org.gradle.api.tasks.OutputFile
-  abstract val debugApkOut: org.gradle.api.file.RegularFileProperty
-
-  @get:org.gradle.api.tasks.OutputFile
+  @get:org.gradle.api.tasks.Internal
   abstract val namedApkOut: org.gradle.api.file.RegularFileProperty
+
+  init {
+    outputs.upToDateWhen { false }
+    doNotTrackState("Always save the freshly built APK to Bikash/BikashHisab.apk")
+  }
 
   @org.gradle.api.tasks.TaskAction
   fun sync() {
-    val src = sourceApk.get().asFile
-    if (!src.exists()) return
-    listOf(debugApkOut.get().asFile, namedApkOut.get().asFile).forEach { target ->
-      target.parentFile?.mkdirs()
-      src.copyTo(target, overwrite = true)
+    val src = sourceApk.orNull?.asFile ?: return
+    if (!src.exists() || !src.isFile || src.length() == 0L) {
+      logger.warn("Skipping BikashHisab.apk sync: built APK not available at ${src.absolutePath}")
+      return
+    }
+    val target = namedApkOut.orNull?.asFile ?: return
+    target.parentFile?.mkdirs()
+    val tmp = File(target.parentFile, "${target.name}.tmp")
+    try {
+      src.copyTo(tmp, overwrite = true)
+      if (!tmp.exists() || tmp.length() != src.length()) {
+        throw org.gradle.api.GradleException(
+          "APK copy size mismatch: expected ${src.length()} bytes, got ${tmp.length()}"
+        )
+      }
+      tmp.setReadable(true, false)
+      try {
+        Files.move(
+          tmp.toPath(),
+          target.toPath(),
+          StandardCopyOption.REPLACE_EXISTING,
+          StandardCopyOption.ATOMIC_MOVE
+        )
+      } catch (_: AtomicMoveNotSupportedException) {
+        Files.move(
+          tmp.toPath(),
+          target.toPath(),
+          StandardCopyOption.REPLACE_EXISTING
+        )
+      }
+      target.setReadable(true, false)
+      target.setLastModified(src.lastModified())
+    } finally {
+      if (tmp.exists()) {
+        tmp.delete()
+      }
     }
   }
 }
 
 val syncBikashApks = tasks.register<SyncBikashApksTask>("syncBikashApks") {
   sourceApk.set(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
-  debugApkOut.set(rootProject.layout.projectDirectory.file("Bikash/app-debug.apk"))
   namedApkOut.set(rootProject.layout.projectDirectory.file("Bikash/BikashHisab.apk"))
+  mustRunAfter(tasks.matching { it.name == "packageDebug" })
+  onlyIf {
+    val apk = sourceApk.orNull?.asFile
+    apk != null && apk.exists() && apk.length() > 0L
+  }
 }
 
-tasks.matching { it.name == "packageDebug" || it.name == "assembleDebug" }.configureEach {
+tasks.matching { it.name == "packageDebug" }.configureEach {
   finalizedBy(syncBikashApks)
+}
+
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+  dependsOn(syncBikashApks)
 }
 

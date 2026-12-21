@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,10 +34,13 @@ object ReceiptImageHelper {
                     BitmapFactory.decodeStream(stream, null, decodeOptions)
                 }
                 if (decoded != null) {
-                    FileOutputStream(destFile).use { out ->
-                        decoded.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                    try {
+                        FileOutputStream(destFile).use { out ->
+                            decoded.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                        }
+                    } finally {
+                        decoded.recycle()
                     }
-                    decoded.recycle()
                     return@withContext destFile.absolutePath
                 }
             }
@@ -49,6 +53,8 @@ object ReceiptImageHelper {
             } ?: return@withContext null
 
             destFile.absolutePath
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -57,8 +63,8 @@ object ReceiptImageHelper {
     fun deleteReceiptFile(path: String?) {
         if (path.isNullOrBlank()) return
         try {
-            val file = File(path)
-            if (file.exists() && file.parentFile?.name == "receipts") {
+            val file = File(path).canonicalFile
+            if (file.exists() && file.isFile && file.parentFile?.name == "receipts") {
                 file.delete()
             }
         } catch (_: Exception) {

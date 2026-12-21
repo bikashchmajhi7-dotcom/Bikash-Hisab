@@ -26,6 +26,10 @@ service cloud.firestore {
       return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
     }
 
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasOnly([
           'userId', 'email', 'displayName', 'photoUrl', 'currencyCode',
@@ -48,7 +52,8 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'localId', 'userId', 'amount', 'currency', 'categoryId',
           'subcategoryId', 'description', 'expenseDate', 'expenseTime',
-          'paymentMethod', 'notes', 'createdAt', 'updatedAt'
+          'paymentMethod', 'notes', 'photoPath', 'localCreatedAt',
+          'createdAt', 'updatedAt'
         ])
         && data.keys().hasAll([
           'localId', 'userId', 'amount', 'currency', 'categoryId',
@@ -68,6 +73,8 @@ service cloud.firestore {
         && isNonEmptyString(data.expenseTime, 20)
         && isNonEmptyString(data.paymentMethod, 60)
         && isValidOptionalString(data, 'notes', 1000)
+        && isValidOptionalString(data, 'photoPath', 500)
+        && (!('localCreatedAt' in data) || (data.localCreatedAt is int && data.localCreatedAt >= 0))
         && data.createdAt is timestamp
         && data.createdAt <= request.time
         && data.updatedAt is timestamp
@@ -77,6 +84,7 @@ service cloud.firestore {
     function isValidSyncedBudget(data, userId) {
       return data.keys().hasOnly([
           'localId', 'userId', 'budgetType', 'categoryId', 'amount',
+          'upiAmount', 'cashAmount',
           'periodStart', 'periodEnd', 'warningThreshold', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasAll([
@@ -90,6 +98,8 @@ service cloud.firestore {
         && isValidOptionalString(data, 'categoryId', 100)
         && data.amount is number
         && data.amount > 0
+        && (!('upiAmount' in data) || (data.upiAmount is number && data.upiAmount >= 0))
+        && (!('cashAmount' in data) || (data.cashAmount is number && data.cashAmount >= 0))
         && isNonEmptyString(data.periodStart, 20)
         && isNonEmptyString(data.periodEnd, 20)
         && data.warningThreshold is int
@@ -101,34 +111,219 @@ service cloud.firestore {
         && data.updatedAt <= request.time;
     }
 
+    function isValidSelfAttendanceBackup(data, userId) {
+      return data.keys().hasOnly([
+          'userId', 'title', 'targetPercent', 'daysJson', 'quotasJson',
+          'salaryRulesJson', 'salaryAdjustmentsJson', 'hideInsights',
+          'dayCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'userId', 'title', 'targetPercent', 'daysJson', 'quotasJson',
+          'salaryRulesJson', 'salaryAdjustmentsJson', 'hideInsights',
+          'dayCount', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isNonEmptyString(data.title, 120)
+        && data.targetPercent is int
+        && data.targetPercent >= 1
+        && data.targetPercent <= 100
+        && data.daysJson is string
+        && data.daysJson.size() <= 500000
+        && data.quotasJson is string
+        && data.quotasJson.size() <= 2000
+        && data.salaryRulesJson is string
+        && data.salaryRulesJson.size() <= 4000
+        && data.salaryAdjustmentsJson is string
+        && data.salaryAdjustmentsJson.size() <= 200000
+        && data.hideInsights is bool
+        && data.dayCount is int
+        && data.dayCount >= 0
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    function isValidNotesBackup(data, userId) {
+      return data.keys().hasOnly([
+          'userId', 'notesJson', 'noteCount', 'customCategoriesJson',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'userId', 'notesJson', 'noteCount', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.notesJson is string
+        && data.notesJson.size() <= 500000
+        && data.noteCount is int
+        && data.noteCount >= 0
+        && isValidOptionalString(data, 'customCategoriesJson', 50000)
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    function isValidRecentlyDeletedBackup(data, userId) {
+      return data.keys().hasOnly([
+          'userId', 'itemsJson', 'itemCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'userId', 'itemsJson', 'itemCount', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.itemsJson is string
+        && data.itemsJson.size() <= 500000
+        && data.itemCount is int
+        && data.itemCount >= 0
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    function isValidAppStateBackup(data, userId) {
+      return data.keys().hasOnly([
+          'userId', 'categoriesJson', 'recurringJson', 'notificationsJson',
+          'aiHistoryJson', 'aiLearnedFactsJson', 'aiRecentMood',
+          'settingsJson', 'wipePasswordSalt', 'wipePasswordHash',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'userId', 'categoriesJson', 'recurringJson', 'notificationsJson',
+          'aiHistoryJson', 'aiLearnedFactsJson', 'aiRecentMood',
+          'settingsJson', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.categoriesJson is string && data.categoriesJson.size() <= 100000
+        && data.recurringJson is string && data.recurringJson.size() <= 100000
+        && data.notificationsJson is string && data.notificationsJson.size() <= 150000
+        && data.aiHistoryJson is string && data.aiHistoryJson.size() <= 100000
+        && data.aiLearnedFactsJson is string && data.aiLearnedFactsJson.size() <= 25000
+        && isNonEmptyString(data.aiRecentMood, 40)
+        && data.settingsJson is string && data.settingsJson.size() <= 10000
+        && (('wipePasswordSalt' in data) == ('wipePasswordHash' in data))
+        && (!('wipePasswordSalt' in data) || (
+          data.wipePasswordSalt is string
+          && data.wipePasswordSalt.size() >= 16
+          && data.wipePasswordSalt.size() <= 128
+          && data.wipePasswordHash is string
+          && data.wipePasswordHash.size() == 64
+        ))
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    function isValidMediaFileBackup(data, userId) {
+      return data.keys().hasOnly([
+          'userId', 'relativeDir', 'fileName', 'mimeType', 'dataBase64',
+          'byteSize', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'userId', 'relativeDir', 'fileName', 'mimeType', 'dataBase64',
+          'byteSize', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && (data.relativeDir == 'receipts' || data.relativeDir == 'note_media')
+        && isNonEmptyString(data.fileName, 160)
+        && isNonEmptyString(data.mimeType, 80)
+        && isNonEmptyString(data.dataBase64, 750000)
+        && data.byteSize is int
+        && data.byteSize > 0
+        && data.byteSize <= 600000
+        && data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
-      allow get: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && isValidUserProfile(incoming(), userId);
-      allow update: if isOwner(userId)
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt;
-      allow delete: if isOwner(userId);
+      allow delete: if isOwner(userId) && isValidId(userId);
 
       match /expenses/{expenseId} {
-        allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidSyncedExpense(incoming(), userId);
-        allow update: if isOwner(userId)
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(expenseId) && isValidSyncedExpense(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(expenseId)
           && isValidSyncedExpense(incoming(), userId)
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt;
-        allow delete: if isOwner(userId);
+        allow delete: if isOwner(userId) && isValidId(expenseId);
       }
 
       match /budgets/{budgetId} {
-        allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidSyncedBudget(incoming(), userId);
-        allow update: if isOwner(userId)
+        allow get: if isOwner(userId) && isValidId(budgetId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(budgetId) && isValidSyncedBudget(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(budgetId)
           && isValidSyncedBudget(incoming(), userId)
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt;
-        allow delete: if isOwner(userId);
+        allow delete: if isOwner(userId) && isValidId(budgetId);
+      }
+
+      match /selfAttendance/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) && isValidSelfAttendanceBackup(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(docId)
+          && isValidSelfAttendanceBackup(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /notesBackup/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) && isValidNotesBackup(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(docId)
+          && isValidNotesBackup(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /recentlyDeleted/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) && isValidRecentlyDeletedBackup(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(docId)
+          && isValidRecentlyDeletedBackup(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /appState/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId) && isValidAppStateBackup(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(docId)
+          && isValidAppStateBackup(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /mediaBackup/{mediaId} {
+        allow get: if isOwner(userId) && isValidId(mediaId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(mediaId) && isValidMediaFileBackup(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(mediaId)
+          && isValidMediaFileBackup(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId) && isValidId(mediaId);
       }
     }
 

@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,18 +32,11 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -69,16 +62,30 @@ import com.example.data.local.NotificationEntity
 import com.example.ui.theme.AmberAccent
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
+import com.example.ui.theme.SlateTextPrimary
+import com.example.ui.theme.SlateTextSecondary
+import com.example.ui.theme.appExpandPanelEnter
+import com.example.ui.theme.appExpandPanelExit
+import com.example.ui.theme.liquidGlassButton
+import com.example.ui.theme.liquidGlassCard
+import com.example.ui.theme.liquidGlassDialog
+import com.example.ui.theme.liquidGlassIconBox
+import com.example.ui.theme.liquidGlassInset
+import com.example.ui.theme.liquidGlassPill
 import com.example.util.NotificationHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val NOTIF_TIME_FORMAT = ThreadLocal.withInitial { SimpleDateFormat("dd/MM/yyyy, hh:mm a", Locale.getDefault()) }
+private val NotifRowShape16 = RoundedCornerShape(16.dp)
 
 @Composable
 fun NotificationsDialog(
     isOpen: Boolean,
     notifications: List<NotificationEntity>,
     language: String,
+    isDarkMode: Boolean = true,
     notificationsEnabled: Boolean = true,
     budgetAlertsEnabled: Boolean = true,
     dailyReminderEnabled: Boolean = false,
@@ -100,6 +107,12 @@ fun NotificationsDialog(
 
     val context = LocalContext.current
     val isBn = language == "bn"
+    val dividerColor = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color(0xFF94A3B8).copy(alpha = 0.25f)
+    val textPrimary = if (isDarkMode) Color.White else SlateTextPrimary
+    val textSecondary = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
+    val textBody = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val accentMint = if (isDarkMode) MintPrimary else Color(0xFF047857)
+
     var showAlertSettings by remember { mutableStateOf(true) }
     var pendingPermissionAction by remember { mutableStateOf<String?>(null) }
     var hasPermission by remember {
@@ -143,15 +156,17 @@ fun NotificationsDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
+        Box(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.84f)
-                .clip(RoundedCornerShape(24.dp))
-                .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(24.dp))
-                .testTag("notifications_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0C1322))
+                .graphicsLayer()
+                .liquidGlassDialog(
+                    isDarkMode = isDarkMode,
+                    shape = RoundedCornerShape(28.dp),
+                    accentTint = MintPrimary
+                )
+                .testTag("notifications_dialog")
         ) {
             Column(
                 modifier = Modifier
@@ -166,19 +181,19 @@ fun NotificationsDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF042F2E)),
+                                .size(40.dp)
+                                .liquidGlassIconBox(isDarkMode, MintPrimary, RoundedCornerShape(13.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.NotificationsActive,
                                 contentDescription = "Notifications",
-                                tint = MintPrimary,
+                                tint = accentMint,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -187,43 +202,60 @@ fun NotificationsDialog(
                                 text = if (isBn) "নোটিফিকেশন ও অ্যালার্ট" else "Notifications & Alerts",
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = textPrimary
                             )
-                            val unreadCount = notifications.count { !it.isRead }
+                            val unreadCount = remember(notifications) { notifications.count { !it.isRead } }
                             Text(
                                 text = if (isBn) "${unreadCount}টি অপঠিত বার্তা" else "$unreadCount unread alert(s)",
                                 fontSize = 12.sp,
-                                color = Color(0xFF94A3B8)
+                                color = textSecondary
                             )
                         }
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { showAlertSettings = !showAlertSettings },
-                            modifier = Modifier.testTag("notifications_settings_btn")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .liquidGlassPill(
+                                    isDarkMode = isDarkMode,
+                                    shape = CircleShape,
+                                    isSelected = showAlertSettings,
+                                    accentColor = MintPrimary
+                                )
+                                .clickable { showAlertSettings = !showAlertSettings }
+                                .testTag("notifications_settings_btn"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Toggle Alert Settings",
-                                tint = if (showAlertSettings) MintPrimary else Color(0xFF94A3B8),
-                                modifier = Modifier.size(20.dp)
+                                tint = if (showAlertSettings) accentMint else textSecondary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.testTag("notifications_close_btn")
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .liquidGlassPill(isDarkMode, CircleShape)
+                                .clickable(onClick = onClose)
+                                .testTag("notifications_close_btn"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Close",
-                                tint = Color(0xFF94A3B8)
+                                tint = textSecondary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Scrollable Notifications & Alerts Settings + Alert History
                 LazyColumn(
@@ -234,13 +266,11 @@ fun NotificationsDialog(
                 ) {
                     // Android 13+ permission banner if not granted
                     if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        item {
+                        item(key = "notif_perm_banner", contentType = "notif_perm") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(AmberAccent.copy(alpha = 0.14f))
-                                    .border(1.dp, AmberAccent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                    .liquidGlassInset(isDarkMode, RoundedCornerShape(16.dp), accentTint = AmberAccent)
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -249,33 +279,43 @@ fun NotificationsDialog(
                                     text = if (isBn) "ফোন নোটিফিকেশন পেতে অনুমতি দিন"
                                     else "Allow notification permission for alerts",
                                     fontSize = 12.sp,
-                                    color = Color.White,
+                                    color = textPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Button(
-                                    onClick = {
-                                        pendingPermissionAction = "test"
-                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MintPrimary, contentColor = Color(0xFF062322)),
-                                    shape = RoundedCornerShape(10.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .liquidGlassButton(isDarkMode, RoundedCornerShape(12.dp), MintPrimary)
+                                        .clickable {
+                                            pendingPermissionAction = "test"
+                                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(if (isBn) "অনুমতি দিন" else "Allow", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (isBn) "অনুমতি দিন" else "Allow",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
                                 }
                             }
                         }
                     }
 
-                    // Notifications & Alerts Controls Card (Moved here from Settings)
-                    item {
-                        AnimatedVisibility(visible = showAlertSettings) {
+                    // Notifications & Alerts Controls Card
+                    item(key = "notif_settings_card", contentType = "notif_settings") {
+                        AnimatedVisibility(
+                            visible = showAlertSettings,
+                            enter = appExpandPanelEnter(),
+                            exit = appExpandPanelExit(),
+                            modifier = Modifier.graphicsLayer()
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFF101B2E))
-                                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+                                    .liquidGlassInset(isDarkMode, RoundedCornerShape(18.dp))
                                     .padding(14.dp)
                                     .testTag("settings_notifications_card"),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -290,13 +330,13 @@ fun NotificationsDialog(
                                             text = if (isBn) "নোটিফিকেশন ও রিমাইন্ডার" else "Notifications & Alerts",
                                             fontSize = 13.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White
+                                            color = textPrimary
                                         )
                                         Text(
                                             text = if (isBn) "বাজেট অ্যালার্ট ও দৈনিক খরচের রিমাইন্ডার"
                                             else "Budget limit warnings & daily reminders",
                                             fontSize = 11.sp,
-                                            color = Color(0xFF94A3B8)
+                                            color = textSecondary
                                         )
                                     }
                                     Switch(
@@ -318,7 +358,7 @@ fun NotificationsDialog(
                                 }
 
                                 if (notificationsEnabled) {
-                                    HorizontalDivider(color = Color(0xFF1E293B))
+                                    HorizontalDivider(color = dividerColor)
 
                                     // Budget Limit Alerts Switch
                                     Row(
@@ -331,13 +371,13 @@ fun NotificationsDialog(
                                                 text = if (isBn) "বাজেট অ্যালার্ট" else "Budget Limit Alerts",
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color.White
+                                                color = textPrimary
                                             )
                                             Text(
                                                 text = if (isBn) "বাজেট সীমার কাছাকাছি বা অতিক্রম করলে জানাবে"
                                                 else "Alert when spending reaches threshold or exceeds limit",
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF94A3B8)
+                                                color = textSecondary
                                             )
                                         }
                                         Switch(
@@ -362,13 +402,19 @@ fun NotificationsDialog(
                                                 text = if (isBn) "দৈনিক খরচ রিমাইন্ডার" else "Daily Reminder",
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color.White
+                                                color = textPrimary
                                             )
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                 modifier = Modifier
-                                                    .padding(top = 2.dp)
+                                                    .padding(top = 4.dp)
+                                                    .liquidGlassPill(
+                                                        isDarkMode = isDarkMode,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        isSelected = true,
+                                                        accentColor = MintPrimary
+                                                    )
                                                     .clickable {
                                                         TimePickerDialog(
                                                             context,
@@ -380,19 +426,20 @@ fun NotificationsDialog(
                                                             false
                                                         ).show()
                                                     }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Alarm,
                                                     contentDescription = null,
-                                                    tint = MintPrimary,
+                                                    tint = accentMint,
                                                     modifier = Modifier.size(13.dp)
                                                 )
                                                 Text(
                                                     text = if (isBn) "সময়: $formattedTime (পরিবর্তন করুন)"
                                                     else "Time: $formattedTime (Tap to change)",
                                                     fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = MintPrimary
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = accentMint
                                                 )
                                             }
                                         }
@@ -420,62 +467,83 @@ fun NotificationsDialog(
                     }
 
                     // Action Toolbar
-                    item {
+                    item(key = "notif_toolbar", contentType = "notif_toolbar") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
-                                        pendingPermissionAction = "test"
-                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        onSendTestNotification()
-                                    }
-                                },
-                                shape = RoundedCornerShape(10.dp),
+                            Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .testTag("send_test_notification_btn")
+                                    .liquidGlassPill(
+                                        isDarkMode = isDarkMode,
+                                        shape = RoundedCornerShape(12.dp),
+                                        isSelected = true,
+                                        accentColor = MintPrimary
+                                    )
+                                    .clickable {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
+                                            pendingPermissionAction = "test"
+                                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            onSendTestNotification()
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    .testTag("send_test_notification_btn"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Default.Notifications, contentDescription = null, tint = MintPrimary, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Notifications, contentDescription = null, tint = accentMint, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (isBn) "টেস্ট নোটিফিকেশন" else "Test Alert",
                                     fontSize = 11.5.sp,
-                                    color = MintPrimary,
+                                    color = accentMint,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
 
                             if (notifications.isNotEmpty()) {
-                                TextButton(
-                                    onClick = onMarkAllRead,
-                                    modifier = Modifier.testTag("mark_all_read_btn")
+                                Row(
+                                    modifier = Modifier
+                                        .liquidGlassPill(isDarkMode, RoundedCornerShape(12.dp))
+                                        .clickable(onClick = onMarkAllRead)
+                                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                                        .testTag("mark_all_read_btn"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Default.DoneAll, contentDescription = null, tint = Color(0xFFCBD5E1), modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (isBn) "সব পঠিত" else "Read All", fontSize = 11.5.sp, color = Color(0xFFCBD5E1))
+                                    Icon(Icons.Default.DoneAll, contentDescription = null, tint = textBody, modifier = Modifier.size(15.dp))
+                                    Text(if (isBn) "সব পঠিত" else "Read All", fontSize = 11.sp, color = textBody, fontWeight = FontWeight.SemiBold)
                                 }
 
-                                TextButton(
-                                    onClick = onClearAll,
-                                    modifier = Modifier.testTag("clear_all_notifications_btn")
+                                Box(
+                                    modifier = Modifier
+                                        .liquidGlassPill(
+                                            isDarkMode = isDarkMode,
+                                            shape = RoundedCornerShape(12.dp),
+                                            isSelected = true,
+                                            accentColor = RoseExpense
+                                        )
+                                        .clickable(onClick = onClearAll)
+                                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                                        .testTag("clear_all_notifications_btn"),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(if (isBn) "মুছুন" else "Clear", fontSize = 11.5.sp, color = RoseExpense)
+                                    Text(if (isBn) "মুছুন" else "Clear", fontSize = 11.sp, color = RoseExpense, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
 
-                    item {
-                        HorizontalDivider(color = Color(0xFF1E293B))
+                    item(key = "notif_divider", contentType = "notif_divider") {
+                        HorizontalDivider(color = dividerColor)
                     }
 
                     if (notifications.isEmpty()) {
-                        item {
+                        item(key = "notif_empty", contentType = "notif_empty") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -485,15 +553,14 @@ fun NotificationsDialog(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF132235)),
+                                        .size(58.dp)
+                                        .liquidGlassIconBox(isDarkMode, MintPrimary, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Notifications,
                                         contentDescription = null,
-                                        tint = Color(0xFF64748B),
+                                        tint = accentMint,
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
@@ -502,38 +569,44 @@ fun NotificationsDialog(
                                     text = if (isBn) "কোনো নোটিফিকেশন নেই" else "No notifications yet",
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = textPrimary
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = if (isBn) "বাজেট অ্যালার্ট ও দৈনিক রিমাইন্ডার এখানে দেখাবে"
                                     else "Budget alerts & daily reminders appear here",
                                     fontSize = 12.sp,
-                                    color = Color(0xFF94A3B8)
+                                    color = textSecondary
                                 )
                             }
                         }
                     } else {
-                        items(notifications, key = { it.id }) { item ->
+                        items(notifications, key = { it.id }, contentType = { "notif_row" }) { item ->
                             val (iconVec, tintColor) = when (item.type) {
                                 "budget_exceeded" -> Icons.Default.Warning to RoseExpense
                                 "budget_warning" -> Icons.Default.Warning to AmberAccent
                                 "daily_reminder" -> Icons.Default.Alarm to Color(0xFF06B6D4)
-                                else -> Icons.Default.Notifications to MintPrimary
+                                else -> Icons.Default.Notifications to accentMint
                             }
                             val timeStr = remember(item.createdAt) {
-                                SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(item.createdAt))
+                                NOTIF_TIME_FORMAT.get()!!.format(Date(item.createdAt))
                             }
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (item.isRead) Color(0xFF10192A) else Color(0xFF132235))
-                                    .border(
-                                        1.dp,
-                                        if (item.isRead) Color(0xFF1E293B) else tintColor.copy(alpha = 0.45f),
-                                        RoundedCornerShape(14.dp)
+                                    .then(
+                                        if (item.isRead) {
+                                            Modifier.liquidGlassInset(isDarkMode, NotifRowShape16)
+                                        } else {
+                                            Modifier.liquidGlassCard(
+                                                isDarkMode = isDarkMode,
+                                                shape = NotifRowShape16,
+                                                accentTint = tintColor,
+                                                highlighted = true,
+                                                elevation = 4.dp
+                                            )
+                                        }
                                     )
                                     .clickable {
                                         onMarkRead(item.id)
@@ -548,9 +621,8 @@ fun NotificationsDialog(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(tintColor.copy(alpha = 0.16f)),
+                                        .size(36.dp)
+                                        .liquidGlassIconBox(isDarkMode, tintColor, RoundedCornerShape(11.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -571,14 +643,14 @@ fun NotificationsDialog(
                                                 modifier = Modifier
                                                     .size(7.dp)
                                                     .clip(CircleShape)
-                                                    .background(MintPrimary)
+                                                    .background(accentMint)
                                             )
                                         }
                                         Text(
                                             text = item.title,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White,
+                                            color = textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -587,25 +659,28 @@ fun NotificationsDialog(
                                     Text(
                                         text = item.message,
                                         fontSize = 12.sp,
-                                        color = Color(0xFFCBD5E1)
+                                        color = textBody
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = timeStr,
                                         fontSize = 10.5.sp,
-                                        color = Color(0xFF64748B)
+                                        color = textSecondary
                                     )
                                 }
 
-                                IconButton(
-                                    onClick = { onDeleteNotification(item.id) },
-                                    modifier = Modifier.size(28.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .liquidGlassPill(isDarkMode, CircleShape)
+                                        .clickable { onDeleteNotification(item.id) },
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
                                         contentDescription = "Delete alert",
-                                        tint = Color(0xFF64748B),
-                                        modifier = Modifier.size(16.dp)
+                                        tint = textSecondary,
+                                        modifier = Modifier.size(15.dp)
                                     )
                                 }
                             }

@@ -1,22 +1,21 @@
 package com.example.ui.components
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
+import android.os.Build
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,11 +49,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -66,13 +61,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -81,61 +74,91 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.data.preferences.AiChatTurn
 import com.example.data.remote.GeminiLiveUiState
+import com.example.ui.theme.AppSilkEase
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
 import com.example.ui.theme.TealSecondary
+import com.example.ui.theme.appExpandPanelEnter
+import com.example.ui.theme.appExpandPanelExit
+import com.example.ui.theme.liquidGlassButton
+import com.example.ui.theme.liquidGlassCard
+import com.example.ui.theme.liquidGlassDialog
+import com.example.ui.theme.liquidGlassInset
+import com.example.ui.theme.liquidGlassPill
+import com.example.ui.theme.liquidGlassTextFieldColors
 import com.example.ui.viewmodel.AiFriendUiState
 import com.example.util.AiVoiceCatalog
 import com.example.util.VoiceGender
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val AiDialogShape28 = RoundedCornerShape(28.dp)
+private val AiInsetShape16 = RoundedCornerShape(16.dp)
+private val AiChipShape11 = RoundedCornerShape(11.dp)
+private val AiQuickPrompts = listOf(
+    "আজ চা-নাস্তায় ৮০ টাকা খরচ হলো",
+    "এই মাসে আমার মোট কত খরচ হয়েছে?",
+    "আজ একটু ক্লান্ত লাগছে, একটু গল্প করি"
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiFriendDialog(
     isOpen: Boolean,
     isMinimized: Boolean = false,
+    isDarkMode: Boolean = true,
     uiState: AiFriendUiState,
     geminiLiveState: GeminiLiveUiState,
     isAiSpeaking: Boolean,
     isAiSynthesizing: Boolean,
     aiSpeechLevel: Float,
     aiVoiceError: String?,
-    voiceFeedbackEnabled: Boolean,
     selectedVoiceId: String,
-    isApiConnected: Boolean,
+    aiLanguageMode: String = "bn_hi",
     onMinimize: () -> Unit = {},
     onClose: () -> Unit,
     onSendMessage: (String) -> Unit,
     onStartLiveCall: () -> Unit,
+    onStartListeningNow: () -> Unit = onStartLiveCall,
     onStopLiveCall: () -> Unit,
     onListeningChanged: (Boolean) -> Unit,
     onLiveTranscriptChanged: (String) -> Unit,
+    onMicLevelChanged: (Float) -> Unit = {},
     onStopVoice: () -> Unit,
-    onReplayMessage: (text: String, emotion: String) -> Unit,
-    onToggleVoiceFeedback: (Boolean) -> Unit,
+    onReplayMessage: (text: String) -> Unit,
     onSelectVoice: (String) -> Unit,
+    onSelectAiLanguage: (String) -> Unit = {},
     onPreviewVoice: (String) -> Unit,
     onRemoveMemoryFact: (String) -> Unit,
     onClearMemory: () -> Unit,
@@ -146,190 +169,102 @@ fun AiFriendDialog(
 
     val context = LocalContext.current
     val activeVoice = remember(selectedVoiceId) { AiVoiceCatalog.findById(selectedVoiceId) }
+    val surfaceBg = if (isDarkMode) Color(0xFF040507) else Color.White
+    val headerTop = if (isDarkMode) Color(0xFF0B111A) else Color(0xFFF8FAFC)
+    val headerBottom = if (isDarkMode) Color(0xFF05070A) else Color.White
+    val panelBg = if (isDarkMode) Color(0xFF0D1016) else Color(0xFFF1F5F9)
+    val chipBg = if (isDarkMode) Color(0xFF141820) else Color(0xFFE2E8F0)
+    val dockBg = if (isDarkMode) Color(0xFF080A0E) else Color(0xFFF8FAFC)
+    val inputBg = if (isDarkMode) Color(0xFF0D1016) else Color.White
+    val borderCol = if (isDarkMode) Color(0xFF1C212B) else Color(0xFFE2E8F0)
+    val textPrimary = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val textBody = if (isDarkMode) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val textSecondary = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val textChip = if (isDarkMode) Color(0xFFE2E8F0) else Color(0xFF1E293B)
+    val accentMint = if (isDarkMode) MintPrimary else Color(0xFF047857)
+    val skyAccent = if (isDarkMode) Color(0xFF38BDF8) else Color(0xFF0284C7)
+
     var textInput by remember { mutableStateOf("") }
     var showVoicePicker by remember { mutableStateOf(false) }
     var showMemories by remember { mutableStateOf(false) }
     var micNotice by remember { mutableStateOf<String?>(null) }
+    var pendingListenOnlyAfterPerm by remember { mutableStateOf(false) }
+    var askedBluetoothOnce by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnStopLiveCall by rememberUpdatedState(onStopLiveCall)
 
-    val speechRecognizer = remember(context) {
-        if (SpeechRecognizer.isRecognitionAvailable(context)) {
-            SpeechRecognizer.createSpeechRecognizer(context)
-        } else {
-            null
+    // Release microphone cleanly whenever app goes to background (e.g. incoming phone call / home button)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                latestOnStopLiveCall()
+            }
         }
-    }
-
-    fun startSpeechCapture() {
-        micNotice = null
-        onStopVoice()
-        val recognizer = speechRecognizer
-        if (recognizer == null) {
-            micNotice = "এই ফোনে স্পিচ রিকগনিশন পাওয়া যায়নি — নিচে টাইপ করে কথা বলুন বস।"
-            return
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L)
-        }
-        try {
-            recognizer.cancel()
-            onLiveTranscriptChanged("")
-            onListeningChanged(true)
-            recognizer.startListening(intent)
-        } catch (e: Exception) {
-            onListeningChanged(false)
-            micNotice = "মাইক চালু করা যায়নি — আবার মাইকে চাপুন বস।"
-        }
-    }
-
-    fun launchGeminiLiveWithPermissionCheck() {
-        micNotice = null
-        try {
-            speechRecognizer?.cancel()
-        } catch (_: Exception) {
-        }
-        onListeningChanged(false)
-        onStopVoice()
-        onStartLiveCall()
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            launchGeminiLiveWithPermissionCheck()
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val micGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        if (micGranted) {
+            micNotice = null
+            if (pendingListenOnlyAfterPerm) {
+                pendingListenOnlyAfterPerm = false
+                onStartListeningNow()
+            } else {
+                onStartLiveCall()
+            }
         } else {
+            pendingListenOnlyAfterPerm = false
             onListeningChanged(false)
-            micNotice = "Gemini Live ভয়েস কলের জন্য মাইক্রোফোন পারমিশন দিন।"
+            micNotice = "অফলাইন মাইক চালু করার জন্য মাইক্রোফোন পারমিশন দিন বস।"
         }
     }
 
-    fun requestMicAndStartLiveCall() {
-        val granted = ContextCompat.checkSelfPermission(
+    fun requestMicAndRun(listenImmediatelyWithoutGreeting: Boolean) {
+        micNotice = null
+        val hasRecordAudio = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            launchGeminiLiveWithPermissionCheck()
+        val missing = mutableListOf<String>()
+        if (!hasRecordAudio) {
+            missing += Manifest.permission.RECORD_AUDIO
+        }
+        // Only ask BLUETOOTH_CONNECT once; never block the microphone if RECORD_AUDIO is already granted
+        if (!askedBluetoothOnce &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedBluetoothOnce = true
+            missing += Manifest.permission.BLUETOOTH_CONNECT
+        }
+        if (missing.isEmpty() || (hasRecordAudio && missing.none { it == Manifest.permission.RECORD_AUDIO })) {
+            if (listenImmediatelyWithoutGreeting) {
+                onStartListeningNow()
+            } else {
+                onStartLiveCall()
+            }
         } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            pendingListenOnlyAfterPerm = listenImmediatelyWithoutGreeting
+            micPermissionLauncher.launch(missing.toTypedArray())
         }
     }
 
-    DisposableEffect(speechRecognizer) {
-        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                onListeningChanged(true)
-            }
-
-            override fun onBeginningOfSpeech() {
-                onListeningChanged(true)
-            }
-
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() {
-                onListeningChanged(false)
-            }
-
-            override fun onError(error: Int) {
-                onListeningChanged(false)
-                val partial = uiState.liveUserTranscript.trim()
-                if (partial.isNotEmpty()) {
-                    onLiveTranscriptChanged("")
-                    onSendMessage(partial)
-                    return
-                }
-                micNotice = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH,
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "বস, কোনো কথা শোনা যায়নি — মাইকে ট্যাপ করে আবার বলুন।"
-                    SpeechRecognizer.ERROR_NETWORK,
-                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "নেটওয়ার্ক দুর্বল — টাইপ করেও কথা বলতে পারেন বস।"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "মাইক্রোফোন পারমিশন প্রয়োজন বস।"
-                    else -> null
-                }
-            }
-
-            override fun onResults(results: Bundle?) {
-                onListeningChanged(false)
-                val spoken = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.trim()
-                    .orEmpty()
-                onLiveTranscriptChanged("")
-                if (spoken.isNotEmpty()) {
-                    onSendMessage(spoken)
-                }
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                val partial = partialResults
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    ?.trim()
-                    .orEmpty()
-                if (partial.isNotEmpty()) {
-                    onLiveTranscriptChanged(partial)
-                }
-            }
-
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-
-        onDispose {
-            try {
-                speechRecognizer?.cancel()
-                speechRecognizer?.destroy()
-            } catch (_: Exception) {
-            }
-            onListeningChanged(false)
-        }
-    }
-
-    // Auto-start Gemini Live API voice call immediately when opened via 0.05s press on +
+    // Auto-start 100% Offline AI voice session & speak greeting immediately on open
     LaunchedEffect(Unit) {
         if (!geminiLiveState.isActive) {
-            requestMicAndStartLiveCall()
-        }
-    }
-
-    // Ensure SpeechRecognizer releases the mic whenever Gemini Live or AI TTS is active
-    LaunchedEffect(isAiSpeaking, isAiSynthesizing, geminiLiveState.isActive) {
-        if (isAiSpeaking || isAiSynthesizing || geminiLiveState.isActive) {
-            try {
-                speechRecognizer?.cancel()
-            } catch (_: Exception) {
-            }
-            onListeningChanged(false)
-        }
-    }
-
-    // Auto-start fallback listening only when NOT using Gemini Live API
-    LaunchedEffect(uiState.autoListenNonce) {
-        if (uiState.autoListenNonce > 0 &&
-            !geminiLiveState.isActive &&
-            !uiState.isThinking &&
-            !isAiSpeaking &&
-            !isAiSynthesizing
-        ) {
-            delay(380L)
-            if (!geminiLiveState.isActive && !uiState.isThinking && !isAiSpeaking && !isAiSynthesizing) {
-                val granted = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.RECORD_AUDIO
-                ) == PackageManager.PERMISSION_GRANTED
-                if (granted) {
-                    startSpeechCapture()
-                }
-            }
+            requestMicAndRun(listenImmediatelyWithoutGreeting = false)
         }
     }
 
@@ -352,24 +287,35 @@ fun AiFriendDialog(
         }
     }
 
-    val pulseTransition = rememberInfiniteTransition(label = "ai_live_orb")
-    val orbPulse by pulseTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.09f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(820, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb_scale"
-    )
-    val dynamicOrbScale = when {
-        geminiLiveState.isAiSpeakingLive -> orbPulse * 1.04f
-        geminiLiveState.isConnected || geminiLiveState.isConnecting -> orbPulse
-        isAiSpeaking -> 1f + (aiSpeechLevel * 0.16f)
-        uiState.isListening -> orbPulse
-        uiState.isThinking || isAiSynthesizing -> orbPulse
-        else -> 1f
-    }
+    val needsLiveOrbPulse = geminiLiveState.isAiSpeakingLive ||
+        geminiLiveState.isEchoFilterActive ||
+        geminiLiveState.isConnected ||
+        geminiLiveState.isConnecting ||
+        uiState.isListening ||
+        uiState.isThinking ||
+        isAiSynthesizing
+    val orbPulseState = if (needsLiveOrbPulse) {
+        val pulseTransition = rememberInfiniteTransition(label = "ai_live_orb")
+        pulseTransition.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.09f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(820, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "orb_scale"
+        )
+    } else null
+    val liveMicLevelLatest by rememberUpdatedState(geminiLiveState.liveMicLevel)
+    val aiSpeechLevelLatest by rememberUpdatedState(aiSpeechLevel)
+    val orbModeIsMicLevel = geminiLiveState.isConnected && geminiLiveState.liveMicLevel > 0.04f
+    val orbModeIsSpeakingBoost = geminiLiveState.isAiSpeakingLive || geminiLiveState.isEchoFilterActive
+    val orbModeIsPulse = geminiLiveState.isConnected ||
+        geminiLiveState.isConnecting ||
+        uiState.isListening ||
+        uiState.isThinking ||
+        isAiSynthesizing
+    val orbModeIsSpeechLevel = isAiSpeaking
 
     val emotionLabelBn = when (uiState.currentEmotion) {
         "happy" -> "হাসিখুশি"
@@ -381,27 +327,25 @@ fun AiFriendDialog(
         else -> "আন্তরিক"
     }
 
-    val statusText = when {
-        geminiLiveState.isConnecting -> "Gemini Live API কানেক্ট হচ্ছে..."
-        geminiLiveState.isConnected && geminiLiveState.isAiSpeakingLive -> "${activeVoice.displayNameBn} লাইভ কথা বলছে..."
-        geminiLiveState.isConnected -> "Gemini Live চালু · সরাসরি কথা বলো"
-        uiState.isListening -> "শুনছি... কথা বলো"
-        uiState.isThinking -> "ভাবছি..."
-        isAiSynthesizing -> "কণ্ঠ তৈরি হচ্ছে..."
-        isAiSpeaking -> "${activeVoice.displayNameBn} কথা বলছে..."
-        else -> "Gemini Live · বাংলা, English বা हिंदी-তে কথা বলো"
+    val isUserVoiceActive = (geminiLiveState.isConnected &&
+        (geminiLiveState.isUserSpeakingVad || geminiLiveState.liveMicLevel > 0.045f)) ||
+        uiState.isListening
+    val isAiVoiceActive = (geminiLiveState.isConnected &&
+        (geminiLiveState.isAiSpeakingLive || geminiLiveState.isEchoFilterActive)) ||
+        isAiSpeaking ||
+        isAiSynthesizing
+    val isVoiceConnecting = geminiLiveState.isConnecting || uiState.isThinking
+    val activeVoiceLevel = when {
+        isAiVoiceActive -> maxOf(geminiLiveState.aiOutputLevel, aiSpeechLevel, 0.52f)
+        isUserVoiceActive -> maxOf(geminiLiveState.liveMicLevel, 0.52f)
+        isVoiceConnecting -> 0.32f
+        else -> 0f
     }
 
     if (isMinimized) return
 
     Dialog(
-        onDismissRequest = {
-            try {
-                speechRecognizer?.cancel()
-            } catch (_: Exception) {
-            }
-            onClose()
-        },
+        onDismissRequest = { onClose() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
@@ -415,26 +359,18 @@ fun AiFriendDialog(
                 .padding(horizontal = 12.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
                     .fillMaxHeight(0.84f)
-                    .border(
-                        width = 1.25.dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                MintPrimary.copy(alpha = 0.7f),
-                                TealSecondary.copy(alpha = 0.45f),
-                                Color(0xFF38BDF8).copy(alpha = 0.5f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(26.dp)
+                    .graphicsLayer()
+                    .liquidGlassDialog(
+                        isDarkMode = isDarkMode,
+                        shape = AiDialogShape28,
+                        accentTint = MintPrimary
                     )
-                    .testTag("ai_friend_dialog"),
-                shape = RoundedCornerShape(26.dp),
-                color = Color(0xFF0A1222),
-                shadowElevation = 24.dp
+                    .testTag("ai_friend_dialog")
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Top Live Header
@@ -444,8 +380,8 @@ fun AiFriendDialog(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color(0xFF102038),
-                                        Color(0xFF0B1528)
+                                        if (isDarkMode) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.65f),
+                                        Color.Transparent
                                     )
                                 )
                             )
@@ -462,11 +398,22 @@ fun AiFriendDialog(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                // Animated Human-Voice Live Orb (tap to toggle Gemini Live API)
+                                // Animated Offline Voice Orb (tap to toggle local voice mic)
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .scale(dynamicOrbScale)
+                                        .graphicsLayer {
+                                            val pulse = orbPulseState?.value ?: 1f
+                                            val s = when {
+                                                orbModeIsMicLevel -> 1f + (liveMicLevelLatest * 0.18f)
+                                                orbModeIsSpeakingBoost -> pulse * 1.04f
+                                                orbModeIsPulse -> pulse
+                                                orbModeIsSpeechLevel -> 1f + (aiSpeechLevelLatest * 0.16f)
+                                                else -> 1f
+                                            }
+                                            scaleX = s
+                                            scaleY = s
+                                        }
                                         .clip(CircleShape)
                                         .background(
                                             Brush.radialGradient(
@@ -488,14 +435,20 @@ fun AiFriendDialog(
                                         )
                                         .border(
                                             width = if (geminiLiveState.isConnected) 2.dp else 1.5.dp,
-                                            color = if (geminiLiveState.isConnected) MintPrimary else Color.White.copy(alpha = 0.45f),
+                                            color = if (geminiLiveState.isConnected) {
+                                                MintPrimary
+                                            } else if (isDarkMode) {
+                                                Color.White.copy(alpha = 0.45f)
+                                            } else {
+                                                Color(0xFF94A3B8)
+                                            },
                                             shape = CircleShape
                                         )
                                         .clickable {
-                                            if (geminiLiveState.isActive) {
+                                            if (uiState.isListening || isAiSpeaking) {
                                                 onStopLiveCall()
                                             } else {
-                                                requestMicAndStartLiveCall()
+                                                requestMicAndRun(listenImmediatelyWithoutGreeting = true)
                                             }
                                         },
                                     contentAlignment = Alignment.Center
@@ -513,7 +466,7 @@ fun AiFriendDialog(
                                             } else {
                                                 Icons.Default.AutoAwesome
                                             },
-                                            contentDescription = "Gemini Live Orb",
+                                            contentDescription = "Offline Voice Orb",
                                             tint = Color(0xFF062322),
                                             modifier = Modifier.size(22.dp)
                                         )
@@ -529,23 +482,26 @@ fun AiFriendDialog(
                                             text = "AI সঙ্গী · ${activeVoice.displayNameBn}",
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = Color.White,
+                                            color = textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         if (geminiLiveState.isConnected) {
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color(0xFF10B981).copy(alpha = 0.24f))
-                                                    .border(1.dp, MintPrimary.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    .liquidGlassPill(
+                                                        isDarkMode = isDarkMode,
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        isSelected = true,
+                                                        accentColor = MintPrimary
+                                                    )
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
-                                                    text = "LIVE",
+                                                    text = "OFFLINE",
                                                     fontSize = 9.sp,
                                                     fontWeight = FontWeight.ExtraBold,
-                                                    color = MintPrimary
+                                                    color = accentMint
                                                 )
                                             }
                                         } else {
@@ -553,92 +509,97 @@ fun AiFriendDialog(
                                                 modifier = Modifier
                                                     .size(7.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (isApiConnected) MintPrimary else Color(0xFFF59E0B))
+                                                    .background(accentMint)
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = statusText,
-                                        fontSize = 11.sp,
-                                        color = when {
-                                            geminiLiveState.isConnecting -> Color(0xFFFBBF24)
-                                            geminiLiveState.isConnected -> Color(0xFF38BDF8)
-                                            uiState.isListening -> Color(0xFF38BDF8)
-                                            else -> MintPrimary
+                                    IphoneVoiceWaveIndicator(
+                                        isActive = isUserVoiceActive || isAiVoiceActive || isVoiceConnecting,
+                                        level = activeVoiceLevel,
+                                        waveColor = when {
+                                            isAiVoiceActive -> accentMint
+                                            isUserVoiceActive -> skyAccent
+                                            isVoiceConnecting -> Color(0xFFD97706)
+                                            else -> textSecondary.copy(alpha = 0.45f)
                                         },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.padding(top = 4.dp)
                                     )
                                 }
                             }
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                IconButton(
-                                    onClick = { onToggleVoiceFeedback(!voiceFeedbackEnabled) },
+                                Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .testTag("ai_voice_mute_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = if (voiceFeedbackEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                                        contentDescription = "Toggle AI Voice",
-                                        tint = if (voiceFeedbackEnabled) MintPrimary else Color(0xFF94A3B8),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = onMinimize,
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .testTag("ai_dialog_minimize_btn")
+                                        .liquidGlassPill(isDarkMode, CircleShape)
+                                        .clickable(onClick = onMinimize)
+                                        .testTag("ai_dialog_minimize_btn"),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.CloseFullscreen,
                                         contentDescription = "Minimize AI",
-                                        tint = Color(0xFF7DD3FC),
-                                        modifier = Modifier.size(17.dp)
+                                        tint = skyAccent,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        try {
-                                            speechRecognizer?.cancel()
-                                        } catch (_: Exception) {
-                                        }
-                                        onClose()
-                                    },
+                                Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .testTag("ai_dialog_close_btn")
+                                        .liquidGlassPill(isDarkMode, CircleShape)
+                                        .clickable { onClose() }
+                                        .testTag("ai_dialog_close_btn"),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Close AI",
-                                        tint = Color(0xFFCBD5E1),
-                                        modifier = Modifier.size(19.dp)
+                                        tint = textSecondary,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
                         }
 
-                        // Compact Quick Action Chips (Emotion + Voice Switch + Memories + Manual Expense)
-                        Row(
+                        // Compact Quick Action Chips (Voice + Language (বাংলা/हिंदी) + Memories + Manual Expense)
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             MiniPill(
                                 text = emotionLabelBn,
                                 active = true,
+                                isDarkMode = isDarkMode,
                                 onClick = {}
+                            )
+                            val aiLangLabel = when (aiLanguageMode) {
+                                "bn" -> "বাংলা"
+                                "hi" -> "हिंदी"
+                                else -> "বাংলা · हिंदी"
+                            }
+                            MiniPill(
+                                text = aiLangLabel,
+                                icon = Icons.Default.Translate,
+                                active = true,
+                                isDarkMode = isDarkMode,
+                                onClick = {
+                                    val next = when (aiLanguageMode) {
+                                        "bn_hi" -> "bn"
+                                        "bn" -> "hi"
+                                        else -> "bn_hi"
+                                    }
+                                    onSelectAiLanguage(next)
+                                }
                             )
                             MiniPill(
                                 text = "${activeVoice.gender.labelBn.take(5)} · ${activeVoice.displayNameBn}",
                                 icon = Icons.Default.RecordVoiceOver,
                                 active = showVoicePicker,
+                                isDarkMode = isDarkMode,
                                 onClick = {
                                     showVoicePicker = !showVoicePicker
                                     if (showVoicePicker) showMemories = false
@@ -648,16 +609,17 @@ fun AiFriendDialog(
                                 text = "স্মৃতি (${uiState.learnedFacts.size})",
                                 icon = Icons.Default.Psychology,
                                 active = showMemories,
+                                isDarkMode = isDarkMode,
                                 onClick = {
                                     showMemories = !showMemories
                                     if (showMemories) showVoicePicker = false
                                 }
                             )
-                            Spacer(modifier = Modifier.weight(1f))
                             MiniPill(
                                 text = "+ খরচ",
                                 icon = Icons.Default.Add,
                                 active = false,
+                                isDarkMode = isDarkMode,
                                 onClick = {
                                     onClose()
                                     onOpenManualAddExpense()
@@ -666,13 +628,16 @@ fun AiFriendDialog(
                         }
 
                         // Inline Quick Multi-Voice Switcher (Male & Female)
-                        AnimatedVisibility(visible = showVoicePicker) {
+                        AnimatedVisibility(
+                            visible = showVoicePicker,
+                            enter = appExpandPanelEnter(),
+                            exit = appExpandPanelExit(),
+                            modifier = Modifier.graphicsLayer()
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF0E1A30))
-                                    .border(1.dp, MintPrimary.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                                    .liquidGlassInset(isDarkMode, AiInsetShape16, accentTint = MintPrimary)
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -680,7 +645,7 @@ fun AiFriendDialog(
                                     text = "মানুষের মতো HD বাংলা কণ্ঠ (${AiVoiceCatalog.voices.size}টি) বাছুন",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MintPrimary
+                                    color = accentMint
                                 )
                                 FlowRow(
                                     modifier = Modifier
@@ -696,8 +661,12 @@ fun AiFriendDialog(
                                         val starTag = if (v.isFeaturedHuman) "★ " else ""
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (selected) MintPrimary else Color(0xFF17253D))
+                                                .liquidGlassPill(
+                                                    isDarkMode = isDarkMode,
+                                                    shape = AiChipShape11,
+                                                    isSelected = selected,
+                                                    accentColor = MintPrimary
+                                                )
                                                 .clickable {
                                                     onSelectVoice(v.id)
                                                     onPreviewVoice(v.id)
@@ -708,7 +677,7 @@ fun AiFriendDialog(
                                                 text = "$starTag$genderTag ${v.displayNameBn}",
                                                 fontSize = 11.sp,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) Color(0xFF062322) else Color(0xFFE2E8F0)
+                                                color = if (selected) accentMint else textChip
                                             )
                                         }
                                     }
@@ -717,13 +686,16 @@ fun AiFriendDialog(
                         }
 
                         // Inline Learned Memory Viewer
-                        AnimatedVisibility(visible = showMemories) {
+                        AnimatedVisibility(
+                            visible = showMemories,
+                            enter = appExpandPanelEnter(),
+                            exit = appExpandPanelExit(),
+                            modifier = Modifier.graphicsLayer()
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF0E1A30))
-                                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+                                    .liquidGlassInset(isDarkMode, AiInsetShape16, accentTint = skyAccent)
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -736,14 +708,14 @@ fun AiFriendDialog(
                                         text = "বিকাশ সম্পর্কে যা মনে রেখেছি",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF38BDF8)
+                                        color = skyAccent
                                     )
                                     if (uiState.learnedFacts.isNotEmpty() || uiState.conversationHistory.isNotEmpty()) {
                                         Row(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .liquidGlassPill(isDarkMode, RoundedCornerShape(9.dp), isSelected = true, accentColor = RoseExpense)
                                                 .clickable { onClearMemory() }
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                .padding(horizontal = 7.dp, vertical = 3.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
@@ -766,7 +738,7 @@ fun AiFriendDialog(
                                     Text(
                                         text = "কথা বলতে বলতেই আমি তোমার পছন্দ, অভ্যাস আর হিসাবের ধরন নিজে থেকেই মনে রাখব।",
                                         fontSize = 11.sp,
-                                        color = Color(0xFF94A3B8)
+                                        color = textSecondary
                                     )
                                 } else {
                                     FlowRow(
@@ -776,8 +748,7 @@ fun AiFriendDialog(
                                         uiState.learnedFacts.forEach { fact ->
                                             Row(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(Color(0xFF17253D))
+                                                    .liquidGlassPill(isDarkMode, RoundedCornerShape(10.dp))
                                                     .padding(horizontal = 8.dp, vertical = 5.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -785,12 +756,12 @@ fun AiFriendDialog(
                                                 Text(
                                                     text = fact,
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFFE2E8F0)
+                                                    color = textChip
                                                 )
                                                 Icon(
                                                     imageVector = Icons.Default.Close,
                                                     contentDescription = "Remove fact",
-                                                    tint = Color(0xFF94A3B8),
+                                                    tint = textSecondary,
                                                     modifier = Modifier
                                                         .size(13.dp)
                                                         .clickable { onRemoveMemoryFact(fact) }
@@ -820,21 +791,20 @@ fun AiFriendDialog(
                             Text(
                                 text = activeBanner,
                                 fontSize = 11.5.sp,
-                                color = Color(0xFFFCA5A5),
+                                color = if (isDarkMode) Color(0xFFFCA5A5) else Color(0xFFBE123C),
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
                                 onClick = {
                                     micNotice = null
                                     onDismissError()
-                                },
-                                modifier = Modifier.size(24.dp)
+                                }
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Dismiss error",
-                                    tint = Color(0xFFFCA5A5),
-                                    modifier = Modifier.size(14.dp)
+                                    tint = if (isDarkMode) Color(0xFFFCA5A5) else Color(0xFFBE123C),
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -851,40 +821,36 @@ fun AiFriendDialog(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (uiState.conversationHistory.isEmpty() && activeLiveUserText.isBlank() && activeLiveAiText.isBlank()) {
-                            item {
+                            item(key = "welcome_card", contentType = "ai_welcome") {
                                 WelcomeBossCard(
                                     voiceName = activeVoice.displayNameBn,
+                                    isDarkMode = isDarkMode,
                                     onQuickPrompt = { prompt ->
-                                        try {
-                                            speechRecognizer?.cancel()
-                                        } catch (_: Exception) {
-                                        }
-                                        onListeningChanged(false)
                                         onSendMessage(prompt)
                                     }
                                 )
                             }
                         }
 
-                        items(uiState.conversationHistory) { turn ->
+                        itemsIndexed(
+                            items = uiState.conversationHistory,
+                            key = { idx, turn -> "${idx}_${turn.timestampMillis}_${turn.isUser}" },
+                            contentType = { _, turn -> if (turn.isUser) "user_turn" else "ai_turn" }
+                        ) { _, turn ->
                             LiveChatBubble(
                                 turn = turn,
                                 isAiSpeaking = isAiSpeaking,
+                                isDarkMode = isDarkMode,
                                 onReplay = {
-                                    try {
-                                        speechRecognizer?.cancel()
-                                    } catch (_: Exception) {
-                                    }
-                                    onListeningChanged(false)
-                                    onReplayMessage(turn.text, turn.emotion)
+                                    onReplayMessage(turn.text)
                                 },
                                 onStopVoice = onStopVoice
                             )
                         }
 
-                        // Real-time live user transcript bubble (Gemini Live API or SpeechRecognizer)
+                        // Real-time live user transcript bubble (on-device SpeechRecognizer)
                         if (activeLiveUserText.isNotBlank()) {
-                            item {
+                            item(key = "live_user_bubble", contentType = "live_user") {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End
@@ -892,30 +858,34 @@ fun AiFriendDialog(
                                     Column(
                                         modifier = Modifier
                                             .widthIn(max = 285.dp)
-                                            .clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
-                                            .background(Color(0xFF0EA5E9).copy(alpha = 0.24f))
-                                            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.6f), RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                                            .liquidGlassCard(
+                                                isDarkMode = isDarkMode,
+                                                shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
+                                                accentTint = skyAccent,
+                                                highlighted = true,
+                                                elevation = 4.dp
+                                            )
                                             .padding(horizontal = 12.dp, vertical = 9.dp)
                                     ) {
                                         Text(
-                                            text = if (geminiLiveState.isConnected) "আপনি · Gemini Live" else "লাইভ শুনছি...",
+                                            text = "আপনি · অফলাইন শুনছি...",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF38BDF8)
+                                            color = skyAccent
                                         )
                                         Text(
                                             text = activeLiveUserText,
                                             fontSize = 13.5.sp,
-                                            color = Color.White
+                                            color = textPrimary
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Real-time live AI output transcript bubble while Gemini Live API speaks
+                        // Real-time live AI output transcript bubble
                         if (activeLiveAiText.isNotBlank()) {
-                            item {
+                            item(key = "live_ai_bubble", contentType = "live_ai") {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.Start
@@ -923,22 +893,26 @@ fun AiFriendDialog(
                                     Column(
                                         modifier = Modifier
                                             .widthIn(max = 300.dp)
-                                            .clip(RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
-                                            .background(MintPrimary.copy(alpha = 0.16f))
-                                            .border(1.dp, MintPrimary.copy(alpha = 0.55f), RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
+                                            .liquidGlassCard(
+                                                isDarkMode = isDarkMode,
+                                                shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp),
+                                                accentTint = MintPrimary,
+                                                highlighted = true,
+                                                elevation = 4.dp
+                                            )
                                             .padding(horizontal = 12.dp, vertical = 9.dp)
                                     ) {
                                         Text(
-                                            text = "${activeVoice.displayNameBn} · Gemini Live",
+                                            text = "${activeVoice.displayNameBn} · অফলাইন",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MintPrimary
+                                            color = accentMint
                                         )
                                         Text(
                                             text = activeLiveAiText,
                                             fontSize = 13.5.sp,
                                             lineHeight = 19.sp,
-                                            color = Color(0xFFF1F5F9)
+                                            color = textBody
                                         )
                                     }
                                 }
@@ -946,11 +920,10 @@ fun AiFriendDialog(
                         }
 
                         if (uiState.isThinking) {
-                            item {
+                            item(key = "ai_thinking_row", contentType = "ai_thinking") {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xFF132038))
+                                        .liquidGlassPill(isDarkMode, RoundedCornerShape(14.dp), isSelected = true, accentColor = MintPrimary)
                                         .padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -958,12 +931,12 @@ fun AiFriendDialog(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(15.dp),
                                         strokeWidth = 2.dp,
-                                        color = MintPrimary
+                                        color = accentMint
                                     )
                                     Text(
                                         text = "${activeVoice.displayNameBn} উত্তর ভাবছে...",
                                         fontSize = 12.sp,
-                                        color = MintPrimary
+                                        color = accentMint
                                     )
                                 }
                             }
@@ -974,7 +947,14 @@ fun AiFriendDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF0E182B))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        if (isDarkMode) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.72f)
+                                    )
+                                )
+                            )
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -983,44 +963,35 @@ fun AiFriendDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // Live Mic Button (toggles real-time Gemini Live API call directly)
+                            val micAccent = when {
+                                uiState.isListening -> RoseExpense
+                                isAiSpeaking -> Color(0xFFF59E0B)
+                                else -> MintPrimary
+                            }
+                            val micSecondary = when {
+                                uiState.isListening -> Color(0xFFBE123C)
+                                isAiSpeaking -> Color(0xFFD97706)
+                                else -> Color(0xFF059669)
+                            }
+                            // Offline Live Mic Button
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            geminiLiveState.isActive -> RoseExpense
-                                            uiState.isListening -> RoseExpense
-                                            isAiSpeaking -> Color(0xFFF59E0B)
-                                            else -> MintPrimary
-                                        }
-                                    )
+                                    .liquidGlassButton(isDarkMode, CircleShape, micAccent, micSecondary)
                                     .clickable {
-                                        when {
-                                            geminiLiveState.isActive -> onStopLiveCall()
-                                            uiState.isListening -> {
-                                                try {
-                                                    speechRecognizer?.stopListening()
-                                                } catch (_: Exception) {
-                                                }
-                                                onListeningChanged(false)
-                                            }
-                                            isAiSpeaking -> onStopVoice()
-                                            else -> requestMicAndStartLiveCall()
+                                        if (uiState.isListening) {
+                                            onStopLiveCall()
+                                        } else {
+                                            requestMicAndRun(listenImmediatelyWithoutGreeting = true)
                                         }
                                     }
                                     .testTag("ai_live_mic_button"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = when {
-                                        geminiLiveState.isActive -> Icons.Default.CallEnd
-                                        uiState.isListening || isAiSpeaking -> Icons.Default.Stop
-                                        else -> Icons.Default.Mic
-                                    },
-                                    contentDescription = if (geminiLiveState.isActive) "End Gemini Live Call" else "Start Gemini Live Call",
-                                    tint = if (geminiLiveState.isActive || uiState.isListening) Color.White else Color(0xFF062322),
+                                    imageVector = if (uiState.isListening) Icons.Default.Stop else Icons.Default.Mic,
+                                    contentDescription = if (uiState.isListening) "Stop listening" else "Start voice mic",
+                                    tint = Color.White,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -1030,9 +1001,8 @@ fun AiFriendDialog(
                                 onValueChange = { textInput = it },
                                 placeholder = {
                                     Text(
-                                        text = "বাংলা, English বা हिंदी-তে লিখুন বা বলুন...",
-                                        fontSize = 12.5.sp,
-                                        color = Color(0xFF64748B)
+                                        text = "বাংলা বা हिंदी-তে লিখুন বা বলুন...",
+                                        fontSize = 12.5.sp
                                     )
                                 },
                                 singleLine = true,
@@ -1041,25 +1011,12 @@ fun AiFriendDialog(
                                     onSend = {
                                         val msg = textInput.trim()
                                         if (msg.isNotEmpty()) {
-                                            try {
-                                                speechRecognizer?.cancel()
-                                            } catch (_: Exception) {
-                                            }
-                                            onListeningChanged(false)
                                             textInput = ""
                                             onSendMessage(msg)
                                         }
                                     }
                                 ),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MintPrimary,
-                                    unfocusedBorderColor = Color(0xFF1E293B),
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    cursorColor = MintPrimary,
-                                    focusedContainerColor = Color(0xFF09101E),
-                                    unfocusedContainerColor = Color(0xFF09101E)
-                                ),
+                                colors = liquidGlassTextFieldColors(isDarkMode, accentMint),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1070,18 +1027,15 @@ fun AiFriendDialog(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (textInput.isNotBlank()) MintPrimary else Color(0xFF1E293B)
+                                    .liquidGlassPill(
+                                        isDarkMode = isDarkMode,
+                                        shape = CircleShape,
+                                        isSelected = textInput.isNotBlank(),
+                                        accentColor = MintPrimary
                                     )
                                     .clickable(enabled = textInput.isNotBlank() && !uiState.isThinking) {
                                         val msg = textInput.trim()
                                         if (msg.isNotEmpty()) {
-                                            try {
-                                                speechRecognizer?.cancel()
-                                            } catch (_: Exception) {
-                                            }
-                                            onListeningChanged(false)
                                             textInput = ""
                                             onSendMessage(msg)
                                         }
@@ -1092,7 +1046,7 @@ fun AiFriendDialog(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.Send,
                                     contentDescription = "Send message",
-                                    tint = if (textInput.isNotBlank()) Color(0xFF062322) else Color(0xFF64748B),
+                                    tint = if (textInput.isNotBlank()) accentMint else textSecondary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -1105,23 +1059,93 @@ fun AiFriendDialog(
 }
 
 @Composable
+private fun IphoneVoiceWaveIndicator(
+    isActive: Boolean,
+    level: Float,
+    waveColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val amplitudeFactorState = animateFloatAsState(
+        targetValue = if (isActive) level.coerceIn(0.38f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 180, easing = AppSilkEase),
+        label = "iphone_wave_amplitude"
+    )
+    val needsWaveTick = isActive || amplitudeFactorState.value > 0.02f
+    val wavePhaseState = if (needsWaveTick) {
+        val waveTransition = rememberInfiniteTransition(label = "iphone_voice_wave")
+        waveTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 840, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "iphone_wave_phase"
+        )
+    } else null
+
+    val bellEnvelope = remember { floatArrayOf(0.32f, 0.52f, 0.74f, 0.92f, 1.0f, 0.92f, 0.74f, 0.52f, 0.32f) }
+
+    Canvas(
+        modifier = modifier
+            .width(42.dp)
+            .height(16.dp)
+            .testTag("ai_voice_wave")
+    ) {
+        val amplitudeFactor = amplitudeFactorState.value
+        val wavePhase = wavePhaseState?.value ?: 0f
+        val barCount = bellEnvelope.size
+        val barWidthPx = 2.2.dp.toPx()
+        val totalBarsWidth = barWidthPx * barCount
+        val gapPx = ((size.width - totalBarsWidth) / (barCount - 1)).coerceAtLeast(1.5.dp.toPx())
+        val minBarH = 2.4.dp.toPx()
+        val maxBarH = size.height
+        val centerY = size.height / 2f
+        val corner = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
+
+        for (i in 0 until barCount) {
+            val dynamicHeight = if (amplitudeFactor > 0.02f) {
+                val primary = abs(sin((wavePhase * 2f - i * 0.68f).toDouble())).toFloat()
+                val secondary = 0.5f + 0.5f * sin((wavePhase + i * 1.15f).toDouble()).toFloat()
+                val ripple = (0.28f + 0.72f * (primary * 0.72f + secondary * 0.28f)) * bellEnvelope[i]
+                minBarH + (maxBarH - minBarH) * ripple * amplitudeFactor
+            } else {
+                minBarH
+            }
+            val barH = dynamicHeight.coerceIn(minBarH, maxBarH)
+            val left = i * (barWidthPx + gapPx)
+            val top = centerY - barH / 2f
+            drawRoundRect(
+                color = waveColor,
+                topLeft = Offset(left, top),
+                size = Size(barWidthPx, barH),
+                cornerRadius = corner
+            )
+        }
+    }
+}
+
+@Composable
 private fun MiniPill(
     text: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     active: Boolean,
+    isDarkMode: Boolean = true,
     onClick: () -> Unit
 ) {
+    val accentMint = if (isDarkMode) MintPrimary else Color(0xFF047857)
+    val inactiveIcon = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val inactiveText = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF334155)
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (active) MintPrimary.copy(alpha = 0.22f) else Color(0xFF152238))
-            .border(
-                1.dp,
-                if (active) MintPrimary.copy(alpha = 0.55f) else Color(0xFF1E3252),
-                RoundedCornerShape(9.dp)
+            .liquidGlassPill(
+                isDarkMode = isDarkMode,
+                shape = RoundedCornerShape(11.dp),
+                isSelected = active,
+                accentColor = MintPrimary
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -1129,7 +1153,7 @@ private fun MiniPill(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (active) MintPrimary else Color(0xFF94A3B8),
+                tint = if (active) accentMint else inactiveIcon,
                 modifier = Modifier.size(12.dp)
             )
         }
@@ -1137,7 +1161,7 @@ private fun MiniPill(
             text = text,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (active) MintPrimary else Color(0xFFCBD5E1),
+            color = if (active) accentMint else inactiveText,
             maxLines = 1
         )
     }
@@ -1146,14 +1170,21 @@ private fun MiniPill(
 @Composable
 private fun WelcomeBossCard(
     voiceName: String,
+    isDarkMode: Boolean = true,
     onQuickPrompt: (String) -> Unit
 ) {
+    val titleCol = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val bodyCol = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val accentMint = if (isDarkMode) MintPrimary else Color(0xFF047857)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF111E34))
-            .border(1.dp, MintPrimary.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+            .liquidGlassCard(
+                isDarkMode = isDarkMode,
+                shape = RoundedCornerShape(20.dp),
+                accentTint = MintPrimary,
+                elevation = 6.dp
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -1161,34 +1192,33 @@ private fun WelcomeBossCard(
             text = "হ্যালো বিকাশ! আমি $voiceName।",
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = titleCol
         )
         Text(
-            text = "সরাসরি বাংলা, English বা हिंदी-তে কথা বলো — একদম বন্ধুর মতো সহজভাবে উত্তর দেব আর তোমার হিসাব সামলে রাখব।",
+            text = "১০০% অফলাইনে সরাসরি বাংলা বা हिंदी-তে কথা বলো — কোনো ইন্টারনেট ছাড়াই বন্ধুর মতো উত্তর দেব আর তোমার হিসাব সামলে রাখব।",
             fontSize = 12.sp,
-            color = Color(0xFF94A3B8),
+            color = bodyCol,
             lineHeight = 17.sp
         )
-        val quickPrompts = listOf(
-            "আজ চা-নাস্তায় ৮০ টাকা খরচ হলো",
-            "এই মাসে আমার মোট কত খরচ হয়েছে?",
-            "আজ একটু ক্লান্ত লাগছে, একটু গল্প করি"
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            quickPrompts.forEach { sample ->
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            AiQuickPrompts.forEach { sample ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Color(0xFF172742))
+                        .liquidGlassPill(
+                            isDarkMode = isDarkMode,
+                            shape = RoundedCornerShape(12.dp),
+                            isSelected = true,
+                            accentColor = MintPrimary
+                        )
                         .clickable { onQuickPrompt(sample) }
-                        .padding(horizontal = 11.dp, vertical = 8.dp)
+                        .padding(horizontal = 11.dp, vertical = 9.dp)
                 ) {
                     Text(
                         text = "“$sample”",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = MintPrimary
+                        color = accentMint
                     )
                 }
             }
@@ -1200,9 +1230,18 @@ private fun WelcomeBossCard(
 private fun LiveChatBubble(
     turn: AiChatTurn,
     isAiSpeaking: Boolean,
+    isDarkMode: Boolean = true,
     onReplay: () -> Unit,
     onStopVoice: () -> Unit
 ) {
+    val aiTextColor = if (isDarkMode) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val accentMint = if (isDarkMode) MintPrimary else Color(0xFF047857)
+    val bubbleShape = if (turn.isUser) {
+        RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
+    } else {
+        RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (turn.isUser) Arrangement.End else Arrangement.Start
@@ -1210,19 +1249,12 @@ private fun LiveChatBubble(
         Column(
             modifier = Modifier
                 .widthIn(max = 310.dp)
-                .clip(
-                    if (turn.isUser) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
-                    else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
-                )
-                .background(
-                    if (turn.isUser) MintPrimary
-                    else Color(0xFF13223A)
-                )
-                .border(
-                    width = if (turn.isUser) 0.dp else 1.dp,
-                    color = if (turn.isUser) Color.Transparent else Color(0xFF1F3456),
-                    shape = if (turn.isUser) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
-                    else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)
+                .then(
+                    if (turn.isUser) {
+                        Modifier.liquidGlassButton(isDarkMode, bubbleShape, MintPrimary)
+                    } else {
+                        Modifier.liquidGlassCard(isDarkMode, bubbleShape, elevation = 4.dp)
+                    }
                 )
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1232,21 +1264,25 @@ private fun LiveChatBubble(
                 fontSize = 13.5.sp,
                 lineHeight = 19.sp,
                 fontWeight = if (turn.isUser) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (turn.isUser) Color(0xFF062322) else Color(0xFFF1F5F9)
+                color = if (turn.isUser) Color.White else aiTextColor
             )
 
             if (!turn.actionBadge.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MintPrimary.copy(alpha = 0.16f))
+                        .liquidGlassPill(
+                            isDarkMode = isDarkMode,
+                            shape = RoundedCornerShape(9.dp),
+                            isSelected = true,
+                            accentColor = MintPrimary
+                        )
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = turn.actionBadge,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MintPrimary
+                        color = accentMint
                     )
                 }
             }
@@ -1258,8 +1294,12 @@ private fun LiveChatBubble(
                 ) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MintPrimary.copy(alpha = 0.14f))
+                            .liquidGlassPill(
+                                isDarkMode = isDarkMode,
+                                shape = RoundedCornerShape(9.dp),
+                                isSelected = true,
+                                accentColor = MintPrimary
+                            )
                             .clickable {
                                 if (isAiSpeaking) onStopVoice() else onReplay()
                             }
@@ -1270,14 +1310,14 @@ private fun LiveChatBubble(
                         Icon(
                             imageVector = if (isAiSpeaking) Icons.Default.Stop else Icons.Default.PlayArrow,
                             contentDescription = "Replay voice",
-                            tint = MintPrimary,
+                            tint = accentMint,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = if (isAiSpeaking) "থামান" else "শুনুন",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MintPrimary
+                            color = accentMint
                         )
                     }
                 }
@@ -1291,6 +1331,7 @@ fun AiMinimizedSidePill(
     geminiLiveState: GeminiLiveUiState,
     isAiSpeaking: Boolean,
     selectedVoiceId: String,
+    isDarkMode: Boolean = true,
     onExpand: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -1298,22 +1339,26 @@ fun AiMinimizedSidePill(
     val activeVoice = remember(selectedVoiceId) { AiVoiceCatalog.findById(selectedVoiceId) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
-    val pulseTransition = rememberInfiniteTransition(label = "minimized_ai_pulse")
-    val pulseScale by pulseTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.09f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(760, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "minimized_orb_pulse"
-    )
-
     val isLive = geminiLiveState.isConnected
     val isConnecting = geminiLiveState.isConnecting
-    val orbScale = if (isLive || isConnecting || isAiSpeaking) pulseScale else 1f
+    val needsPillPulse = isLive || isConnecting || isAiSpeaking
+    val pulseScaleState = if (needsPillPulse) {
+        val pulseTransition = rememberInfiniteTransition(label = "minimized_ai_pulse")
+        pulseTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.09f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(760, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "minimized_orb_pulse"
+        )
+    } else null
 
-    Surface(
+    val accentMint = if (isDarkMode) MintPrimary else Color(0xFF047857)
+    val idleText = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF334155)
+
+    Box(
         modifier = modifier
             .offset { IntOffset(0, dragOffsetY.roundToInt()) }
             .pointerInput(Unit) {
@@ -1322,21 +1367,12 @@ fun AiMinimizedSidePill(
                     dragOffsetY = (dragOffsetY + dragAmount.y).coerceIn(-520f, 360f)
                 }
             }
-            .border(
-                width = 1.1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        MintPrimary.copy(alpha = 0.8f),
-                        Color(0xFF38BDF8).copy(alpha = 0.6f),
-                        TealSecondary.copy(alpha = 0.5f)
-                    )
-                ),
-                shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
+            .liquidGlassDialog(
+                isDarkMode = isDarkMode,
+                shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp),
+                accentTint = MintPrimary
             )
-            .testTag("ai_minimized_side_pill"),
-        shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
-        color = Color(0xEC0B1528),
-        shadowElevation = 14.dp
+            .testTag("ai_minimized_side_pill")
     ) {
         Column(
             modifier = Modifier
@@ -1349,7 +1385,11 @@ fun AiMinimizedSidePill(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .scale(orbScale)
+                    .graphicsLayer {
+                        val s = if (needsPillPulse) (pulseScaleState?.value ?: 1f) else 1f
+                        scaleX = s
+                        scaleY = s
+                    }
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
@@ -1365,7 +1405,7 @@ fun AiMinimizedSidePill(
                             }
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                    .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (isConnecting) {
@@ -1388,15 +1428,14 @@ fun AiMinimizedSidePill(
                 text = if (isLive) "LIVE" else if (isConnecting) "..." else "AI",
                 fontSize = 8.5.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (isLive) MintPrimary else if (isConnecting) Color(0xFFFBBF24) else Color(0xFFCBD5E1)
+                color = if (isLive) accentMint else if (isConnecting) Color(0xFFD97706) else idleText
             )
 
             // Expand button
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(CircleShape)
-                    .background(MintPrimary.copy(alpha = 0.18f))
+                    .liquidGlassPill(isDarkMode, CircleShape, isSelected = true, accentColor = MintPrimary)
                     .clickable(onClick = onExpand)
                     .testTag("ai_dialog_expand_btn"),
                 contentAlignment = Alignment.Center
@@ -1404,7 +1443,7 @@ fun AiMinimizedSidePill(
                 Icon(
                     imageVector = Icons.Default.OpenInFull,
                     contentDescription = "Expand AI",
-                    tint = MintPrimary,
+                    tint = accentMint,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -1413,8 +1452,7 @@ fun AiMinimizedSidePill(
             Box(
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(CircleShape)
-                    .background(RoseExpense.copy(alpha = 0.2f))
+                    .liquidGlassPill(isDarkMode, CircleShape, isSelected = true, accentColor = RoseExpense)
                     .clickable(onClick = onClose)
                     .testTag("ai_minimized_close_btn"),
                 contentAlignment = Alignment.Center
@@ -1422,7 +1460,7 @@ fun AiMinimizedSidePill(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close AI",
-                    tint = Color(0xFFFCA5A5),
+                    tint = RoseExpense,
                     modifier = Modifier.size(13.dp)
                 )
             }

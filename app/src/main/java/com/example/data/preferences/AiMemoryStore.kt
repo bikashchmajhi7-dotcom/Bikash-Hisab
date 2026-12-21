@@ -1,6 +1,7 @@
 package com.example.data.preferences
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -18,18 +19,29 @@ data class AiMemorySnapshot(
     val recentMood: String = "warm"
 )
 
+@Immutable
+data class AiMemoryBackupSnapshot(
+    val historyJson: String = "[]",
+    val learnedFactsJson: String = "[]",
+    val recentMood: String = "warm"
+)
+
 class AiMemoryStore(context: Context) {
     private val prefs = context.getSharedPreferences("bikash_ai_memory_prefs", Context.MODE_PRIVATE)
 
     fun load(): AiMemorySnapshot {
-        val history = parseHistory(prefs.getString(KEY_HISTORY, null))
-        val facts = parseFacts(prefs.getString(KEY_LEARNED_FACTS, null))
-        val mood = prefs.getString(KEY_RECENT_MOOD, "warm") ?: "warm"
-        return AiMemorySnapshot(
-            history = history,
-            learnedFacts = facts,
-            recentMood = mood
-        )
+        cachedSnapshot?.let { return it }
+        synchronized(cacheLock) {
+            cachedSnapshot?.let { return it }
+            val history = parseHistory(prefs.getString(KEY_HISTORY, null))
+            val facts = parseFacts(prefs.getString(KEY_LEARNED_FACTS, null))
+            val mood = prefs.getString(KEY_RECENT_MOOD, "warm") ?: "warm"
+            return AiMemorySnapshot(
+                history = history,
+                learnedFacts = facts,
+                recentMood = mood
+            ).also { cachedSnapshot = it }
+        }
     }
 
     fun saveHistory(history: List<AiChatTurn>, mood: String? = null) {
@@ -46,6 +58,13 @@ class AiMemoryStore(context: Context) {
                     }
                     put("ts", turn.timestampMillis)
                 }
+            )
+        }
+        synchronized(cacheLock) {
+            val base = cachedSnapshot ?: AiMemorySnapshot()
+            cachedSnapshot = base.copy(
+                history = trimmed,
+                recentMood = mood?.takeIf { it.isNotBlank() } ?: base.recentMood
             )
         }
         val editor = prefs.edit().putString(KEY_HISTORY, arr.toString())
@@ -78,6 +97,9 @@ class AiMemoryStore(context: Context) {
     }
 
     fun clearAll() {
+        synchronized(cacheLock) {
+            cachedSnapshot = AiMemorySnapshot()
+        }
         prefs.edit()
             .remove(KEY_HISTORY)
             .remove(KEY_LEARNED_FACTS)
@@ -85,9 +107,45 @@ class AiMemoryStore(context: Context) {
             .apply()
     }
 
+    fun exportBackupSnapshot(): AiMemoryBackupSnapshot {
+        val snap = load()
+        val historyArr = JSONArray()
+        snap.history.takeLast(MAX_HISTORY_TURNS).forEach { turn ->
+            historyArr.put(
+                JSONObject().apply {
+                    put("isUser", turn.isUser)
+                    put("text", turn.text)
+                    put("emotion", turn.emotion)
+                    if (!turn.actionBadge.isNullOrBlank()) put("actionBadge", turn.actionBadge)
+                    put("ts", turn.timestampMillis)
+                }
+            )
+        }
+        val factsArr = JSONArray()
+        snap.learnedFacts.takeLast(MAX_LEARNED_FACTS).forEach { factsArr.put(it) }
+        return AiMemoryBackupSnapshot(
+            historyJson = historyArr.toString(),
+            learnedFactsJson = factsArr.toString(),
+            recentMood = snap.recentMood.ifBlank { "warm" }.take(40)
+        )
+    }
+
+    fun importBackupSnapshot(snapshot: AiMemoryBackupSnapshot): AiMemorySnapshot {
+        val history = parseHistory(snapshot.historyJson).takeLast(MAX_HISTORY_TURNS)
+        val facts = parseFacts(snapshot.learnedFactsJson).takeLast(MAX_LEARNED_FACTS)
+        val mood = snapshot.recentMood.trim().ifBlank { "warm" }.take(40)
+        saveHistory(history, mood)
+        saveFacts(facts)
+        return load()
+    }
+
     private fun saveFacts(facts: List<String>) {
         val arr = JSONArray()
         facts.forEach { arr.put(it) }
+        synchronized(cacheLock) {
+            val base = cachedSnapshot ?: AiMemorySnapshot()
+            cachedSnapshot = base.copy(learnedFacts = facts)
+        }
         prefs.edit().putString(KEY_LEARNED_FACTS, arr.toString()).apply()
     }
 
@@ -138,5 +196,8 @@ class AiMemoryStore(context: Context) {
         private const val KEY_RECENT_MOOD = "ai_recent_mood_v2"
         private const val MAX_HISTORY_TURNS = 48
         private const val MAX_LEARNED_FACTS = 30
+
+        private val cacheLock = Any()
+        @Volatile private var cachedSnapshot: AiMemorySnapshot? = null
     }
 }

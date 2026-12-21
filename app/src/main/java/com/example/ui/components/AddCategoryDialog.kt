@@ -22,14 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +45,32 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.CategoryEntity
 import com.example.ui.theme.EmeraldPrimary
-import com.example.util.AppStrings
+import com.example.ui.theme.MintPrimary
+import com.example.ui.theme.RoseExpense
+import com.example.ui.theme.SlateTextPrimary
+import com.example.ui.theme.SlateTextSecondary
+import com.example.ui.theme.liquidGlassButton
+import com.example.ui.theme.liquidGlassDialog
+import com.example.ui.theme.liquidGlassPill
+import com.example.ui.theme.liquidGlassTextFieldColors
+
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.util.AppFormatters
+
+private val AVAILABLE_CATEGORY_COLOR_OPTIONS: List<Pair<String, Color>> = listOf(
+    "#10B981" to Color(0xFF10B981),
+    "#06B6D4" to Color(0xFF06B6D4),
+    "#F59E0B" to Color(0xFFF59E0B),
+    "#EF4444" to Color(0xFFEF4444),
+    "#F97316" to Color(0xFFF97316),
+    "#EC4899" to Color(0xFFEC4899),
+    "#8B5CF6" to Color(0xFF8B5CF6),
+    "#14B8A6" to Color(0xFF14B8A6),
+    "#3B82F6" to Color(0xFF3B82F6),
+    "#A855F7" to Color(0xFFA855F7),
+    "#64748B" to Color(0xFF64748B)
+)
+private val AddCategoryDialogShape26 = RoundedCornerShape(26.dp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,18 +78,17 @@ fun AddCategoryDialog(
     isOpen: Boolean,
     onClose: () -> Unit,
     language: String,
+    isDarkMode: Boolean = true,
     editingCategory: CategoryEntity?,
     onSave: (id: String, name: String, nameBn: String, colorHex: String, icon: String, subcategories: String, isExisting: Boolean) -> Unit
 ) {
     if (!isOpen) return
 
-    val availableColors = listOf(
-        "#10B981", "#06B6D4", "#F59E0B", "#EF4444", "#F97316",
-        "#EC4899", "#8B5CF6", "#14B8A6", "#3B82F6", "#A855F7", "#64748B"
-    )
+    val textPrimary = if (isDarkMode) Color.White else SlateTextPrimary
+    val textSecondary = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
 
     var nameText by remember { mutableStateOf("") }
-    var selectedColor by remember { mutableStateOf(availableColors[0]) }
+    var selectedColor by remember { mutableStateOf(AVAILABLE_CATEGORY_COLOR_OPTIONS[0].first) }
     var newSubcategoryInput by remember { mutableStateOf("") }
     val subcategoryList = remember { mutableStateListOf<String>() }
     var errorText by remember { mutableStateOf("") }
@@ -84,21 +102,29 @@ fun AddCategoryDialog(
             subcategoryList.addAll(subs)
         } else {
             nameText = ""
-            selectedColor = availableColors.random()
+            selectedColor = AVAILABLE_CATEGORY_COLOR_OPTIONS.random().first
         }
         newSubcategoryInput = ""
         errorText = ""
+    }
+
+    val selectedAccent = remember(selectedColor) {
+        AppFormatters.parseColorHexCached(selectedColor, MintPrimary)
     }
 
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
+        Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(26.dp)),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                .graphicsLayer()
+                .liquidGlassDialog(
+                    isDarkMode = isDarkMode,
+                    shape = AddCategoryDialogShape26,
+                    accentTint = selectedAccent
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -116,10 +142,21 @@ fun AddCategoryDialog(
                         text = if (editingCategory != null) "Edit Category" else "Add New Category",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = textPrimary
                     )
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .liquidGlassPill(isDarkMode, CircleShape)
+                            .clickable(onClick = onClose),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
 
@@ -135,6 +172,8 @@ fun AddCategoryDialog(
                     label = { Text("Category Name") },
                     placeholder = { Text("e.g. Gym & Fitness, Shopping, Pets") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = liquidGlassTextFieldColors(isDarkMode, selectedAccent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("category_name_input")
@@ -143,7 +182,7 @@ fun AddCategoryDialog(
                 if (errorText.isNotEmpty()) {
                     Text(
                         text = errorText,
-                        color = MaterialTheme.colorScheme.error,
+                        color = RoseExpense,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp)
                     )
@@ -156,15 +195,15 @@ fun AddCategoryDialog(
                     text = "Theme Color Accent",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = textSecondary
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    availableColors.take(8).forEach { hex ->
-                        val color = try { Color(android.graphics.Color.parseColor(hex)) } catch (_: Exception) { EmeraldPrimary }
+                    for (i in 0 until minOf(8, AVAILABLE_CATEGORY_COLOR_OPTIONS.size)) {
+                        val (hex, color) = AVAILABLE_CATEGORY_COLOR_OPTIONS[i]
                         val isSelected = selectedColor == hex
                         Box(
                             modifier = Modifier
@@ -172,8 +211,14 @@ fun AddCategoryDialog(
                                 .clip(CircleShape)
                                 .background(color)
                                 .clickable { selectedColor = hex }
-                                .then(
-                                    if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier
+                                .border(
+                                    width = if (isSelected) 3.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        if (isDarkMode) Color.White else Color(0xFF0F172A)
+                                    } else {
+                                        if (isDarkMode) Color.White.copy(alpha = 0.45f) else Color(0xFF94A3B8)
+                                    },
+                                    shape = CircleShape
                                 )
                         )
                     }
@@ -186,12 +231,12 @@ fun AddCategoryDialog(
                     text = "Subcategories (${subcategoryList.size})",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = textSecondary
                 )
                 Text(
                     text = "Add sub-items to classify your expenses under this category",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    color = textSecondary.copy(alpha = 0.85f)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -206,20 +251,28 @@ fun AddCategoryDialog(
                         onValueChange = { newSubcategoryInput = it },
                         placeholder = { Text("Type subcategory (e.g. Membership)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = liquidGlassTextFieldColors(isDarkMode, MintPrimary),
                         modifier = Modifier.weight(1f)
                     )
-                    Button(
-                        onClick = {
-                            val trimmed = newSubcategoryInput.trim()
-                            if (trimmed.isNotEmpty() && !subcategoryList.contains(trimmed)) {
-                                subcategoryList.add(trimmed)
-                                newSubcategoryInput = ""
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                        shape = RoundedCornerShape(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .liquidGlassButton(isDarkMode, RoundedCornerShape(14.dp), MintPrimary)
+                            .clickable {
+                                val trimmed = newSubcategoryInput.trim()
+                                if (trimmed.isNotEmpty() && !subcategoryList.contains(trimmed)) {
+                                    subcategoryList.add(trimmed)
+                                    newSubcategoryInput = ""
+                                }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Subcategory")
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add Subcategory",
+                            tint = Color(0xFF062322)
+                        )
                     }
                 }
 
@@ -234,19 +287,18 @@ fun AddCategoryDialog(
                         subcategoryList.forEach { sub ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .liquidGlassPill(isDarkMode, RoundedCornerShape(10.dp), isSelected = true, accentColor = selectedAccent)
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
                                         text = sub,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = textPrimary
                                     )
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -254,7 +306,7 @@ fun AddCategoryDialog(
                                         modifier = Modifier
                                             .size(14.dp)
                                             .clickable { subcategoryList.remove(sub) },
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = textSecondary
                                     )
                                 }
                             }
@@ -270,35 +322,51 @@ fun AddCategoryDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(onClick = onClose) {
-                        Text("Cancel")
+                    Box(
+                        modifier = Modifier
+                            .liquidGlassPill(isDarkMode, RoundedCornerShape(14.dp))
+                            .clickable(onClick = onClose)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textSecondary
+                        )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Button(
-                        onClick = {
-                            if (nameText.isBlank()) {
-                                errorText = "Please enter category name"
-                                return@Button
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .liquidGlassButton(isDarkMode, RoundedCornerShape(14.dp), MintPrimary)
+                            .clickable {
+                                if (nameText.isBlank()) {
+                                    errorText = "Please enter category name"
+                                    return@clickable
+                                }
+                                val id = editingCategory?.id ?: "cat_${System.currentTimeMillis()}"
+                                val joinedSubs = subcategoryList.joinToString(",")
+                                onSave(
+                                    id,
+                                    nameText.trim(),
+                                    nameText.trim(),
+                                    selectedColor,
+                                    "Tag",
+                                    joinedSubs,
+                                    editingCategory != null
+                                )
+                                onClose()
                             }
-                            val id = editingCategory?.id ?: "cat_${System.currentTimeMillis()}"
-                            val joinedSubs = subcategoryList.joinToString(",")
-                            onSave(
-                                id,
-                                nameText.trim(),
-                                nameText.trim(),
-                                selectedColor,
-                                "Tag",
-                                joinedSubs,
-                                editingCategory != null
-                            )
-                            onClose()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                        modifier = Modifier.testTag("save_category_button")
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                            .testTag("save_category_button"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = if (editingCategory != null) "Update Category" else "Save Category",
-                            fontWeight = FontWeight.Bold
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF062322)
                         )
                     }
                 }

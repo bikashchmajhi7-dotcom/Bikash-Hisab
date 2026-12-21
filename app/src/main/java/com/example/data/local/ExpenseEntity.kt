@@ -1,9 +1,18 @@
 package com.example.data.local
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "expenses")
+@Immutable
+@Entity(
+    tableName = "expenses",
+    indices = [
+        Index(value = ["expenseDate", "expenseTime", "id"], name = "idx_expenses_date_time_id"),
+        Index(value = ["categoryId"], name = "idx_expenses_cat_id")
+    ]
+)
 data class ExpenseEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

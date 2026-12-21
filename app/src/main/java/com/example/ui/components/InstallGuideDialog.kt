@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,46 +15,62 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.example.ui.theme.EmeraldContainer
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.OnEmeraldContainer
+import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.MintPrimary
+import com.example.ui.theme.SlateTextPrimary
+import com.example.ui.theme.SlateTextSecondary
+import com.example.ui.theme.liquidGlassButton
+import com.example.ui.theme.liquidGlassDialog
+import com.example.ui.theme.liquidGlassIconBox
+import com.example.ui.theme.liquidGlassInset
+import com.example.ui.theme.liquidGlassPill
+
+private val InstallDialogShape26 = RoundedCornerShape(26.dp)
+private val InstallBannerShape16 = RoundedCornerShape(16.dp)
+private val InstallStepShape14 = RoundedCornerShape(14.dp)
+private val InstallIconShape12 = RoundedCornerShape(12.dp)
 
 @Composable
 fun InstallGuideDialog(
     isOpen: Boolean,
     onClose: () -> Unit,
-    language: String
+    language: String,
+    isDarkMode: Boolean = true
 ) {
     if (!isOpen) return
 
-    Dialog(onDismissRequest = onClose) {
-        Card(
+    val textPrimary = if (isDarkMode) Color.White else SlateTextPrimary
+    val textSecondary = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
+    val accentMint = if (isDarkMode) MintPrimary else Color(0xFF047857)
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .clip(RoundedCornerShape(24.dp)),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                .fillMaxWidth(0.92f)
+                .graphicsLayer()
+                .liquidGlassDialog(
+                    isDarkMode = isDarkMode,
+                    shape = InstallDialogShape26,
+                    accentTint = MintPrimary
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -70,30 +86,42 @@ fun InstallGuideDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(EmeraldContainer),
+                                .size(38.dp)
+                                .liquidGlassIconBox(isDarkMode, MintPrimary, InstallIconShape12),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.PhoneAndroid,
                                 contentDescription = null,
-                                tint = OnEmeraldContainer,
+                                tint = accentMint,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                         Text(
                             text = if (language == "bn") "মোবাইলে ইনস্টল করার নিয়ম" else "Mobile Install Guide",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
+                            color = textPrimary
                         )
                     }
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .liquidGlassPill(isDarkMode, CircleShape)
+                            .clickable(onClick = onClose),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
 
@@ -103,28 +131,26 @@ fun InstallGuideDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(EmeraldContainer)
+                        .liquidGlassInset(isDarkMode, InstallBannerShape16, accentTint = MintPrimary)
                         .padding(12.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.Security, contentDescription = null, tint = OnEmeraldContainer)
+                        Icon(Icons.Default.Security, contentDescription = null, tint = accentMint)
                         Text(
                             text = if (language == "bn") "১০০% অফলাইন এবং কোনো ইন্টারনেট ছাড়াই আপনার নিজস্ব ডিভাইসে সুরক্ষিতভাবে চলবে।"
                             else "100% offline, local database, perfectly safe and reliable on your device.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = OnEmeraldContainer,
+                            color = textPrimary,
                             fontWeight = FontWeight.Medium
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Steps in Bengali
                 val steps = if (language == "bn") listOf(
                     "১. APK ডাউনলোড করুন" to "অ্যাপটির APK ফাইলটি আপনার ফোনে ডাউনলোড বা ট্রান্সফার করে নিন।",
                     "২. মোবাইলে ফাইলটি ওপেন করুন" to "ডাউনলোড হওয়া APK ফাইলটির উপর ট্যাপ করুন। ফোনে প্রথমবারের জন্য 'Install from unknown sources' অনুমতি চাইলে Allow বা Enable করুন।",
@@ -137,56 +163,62 @@ fun InstallGuideDialog(
                     "4. Enjoy 100% Offline" to "Track daily groceries, food, bills, rents and budgets with zero lag and zero errors."
                 )
 
-                steps.forEachIndexed { index, (title, desc) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    steps.forEachIndexed { index, (title, desc) ->
+                        Row(
                             modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(EmeraldPrimary),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .liquidGlassInset(isDarkMode, InstallStepShape14)
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = "${index + 1}",
-                                color = Color.White,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 18.sp
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .liquidGlassButton(isDarkMode, CircleShape, MintPrimary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${index + 1}",
+                                    color = Color(0xFF062322),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = textSecondary,
+                                    lineHeight = 18.sp
+                                )
+                            }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Button(
-                    onClick = onClose,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                    shape = RoundedCornerShape(14.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .liquidGlassButton(isDarkMode, InstallStepShape14, MintPrimary)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (language == "bn") "বুঝেছি (Got It)" else "Close",
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF062322),
+                        fontSize = 14.sp
                     )
                 }
             }

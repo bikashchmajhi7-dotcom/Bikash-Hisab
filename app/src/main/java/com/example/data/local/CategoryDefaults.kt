@@ -123,6 +123,16 @@ object CategoryDefaults {
             sortOrder = 12
         ),
         CategoryEntity(
+            id = "cat_dokan",
+            name = "Dokan",
+            nameBn = "দোকান",
+            icon = "Store",
+            colorHex = "#0EA5E9",
+            subcategoriesJson = "Rice,Dal (Lentils),Flour (Atta & Maida),Sugar & Jaggery,Salt,Mustard Oil,Refined Oil,Spices & Masala,Turmeric & Chilli Powder,Tea & Coffee,Biscuits & Cookies,Snacks & Chips,Bread & Bakery,Noodles & Pasta,Soap & Shampoo,Detergent & Washing Powder,Toothpaste & Brush,Cold Drinks & Juice,Sweets & Chocolate,Dairy & Ghee,Dry Fruits & Nuts,Pooja Items,Incense & Matchbox,Batteries & Torch,Stationery,Packaging & Carry Bags,Ice Cream,Other Dokan Items",
+            isDefault = true,
+            sortOrder = 13
+        ),
+        CategoryEntity(
             id = "cat_other",
             name = "Other Expenses",
             nameBn = "অন্যান্য খরচ",
@@ -130,7 +140,7 @@ object CategoryDefaults {
             colorHex = "#64748B",
             subcategoriesJson = "Miscellaneous,Unclassified Expenses",
             isDefault = true,
-            sortOrder = 13
+            sortOrder = 14
         )
     )
 }

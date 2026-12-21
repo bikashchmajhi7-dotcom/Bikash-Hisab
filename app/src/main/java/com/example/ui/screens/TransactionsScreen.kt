@@ -1,19 +1,20 @@
 package com.example.ui.screens
 
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,9 +23,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -33,8 +37,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
@@ -52,16 +54,15 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,8 +71,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -84,14 +85,73 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ExpenseEntity
-import com.example.ui.theme.DarkCardBg
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.RoseExpense
+import com.example.ui.theme.appExpandPanelEnter
+import com.example.ui.theme.appExpandPanelExit
+import com.example.ui.theme.fastGlassBadge
+import com.example.ui.theme.liquidGlassButton
+import com.example.ui.theme.liquidGlassCard
+import com.example.ui.theme.liquidGlassHeroCard
+import com.example.ui.theme.liquidGlassIconBox
+import com.example.ui.theme.liquidGlassListRow
+import com.example.ui.theme.liquidGlassPill
+import com.example.ui.theme.liquidGlassTextFieldColors
 import com.example.util.AppFormatters
-import java.text.DecimalFormat
-import java.text.SimpleDateFormat
-import java.util.Locale
+import com.example.util.AppStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val TxHeroShape = RoundedCornerShape(24.dp)
+private val TxBtnPillShape22 = RoundedCornerShape(22.dp)
+private val TxCardShape20 = RoundedCornerShape(20.dp)
+private val TxFilterPanelShape = RoundedCornerShape(18.dp)
+private val TxSearchShape = RoundedCornerShape(16.dp)
+private val TxPillShape13 = RoundedCornerShape(13.dp)
+private val TxPillShape12 = RoundedCornerShape(12.dp)
+private val TxSmallIconShape7 = RoundedCornerShape(7.dp)
+
+private val TX_PAYMENT_METHODS = listOf("all", "Cash", "UPI", "Debit Card", "Credit Card", "Bank Transfer", "Other")
+
+@Immutable
+private data class TransactionRowUi(
+    val expense: ExpenseEntity,
+    val catName: String,
+    val catColor: Color,
+    val catIcon: ImageVector,
+    val formattedAmount: String,
+    val subtitleText: String,
+    val formattedDateTime: String,
+    val paymentDisplay: String
+)
+
+@Immutable
+private data class GroupedDaySectionUi(
+    val date: String,
+    val formattedDate: String,
+    val formattedTotal: String,
+    val rows: List<TransactionRowUi>
+)
+
+@Immutable
+private data class TxRowThemePalette(
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textChip: Color,
+    val photoTint: Color,
+    val pillBg: Color,
+    val pillBorder: Color,
+    val photoBg: Color,
+    val photoBorder: Color,
+    val deleteBg: Color,
+    val deleteBorder: Color
+)
+
+@Immutable
+private data class TxFilteredBundle(
+    val filteredExpenses: List<ExpenseEntity>,
+    val totalFilteredFormatted: String
+)
 
 @Composable
 fun TransactionsScreen(
@@ -112,269 +172,284 @@ fun TransactionsScreen(
     onDeleteExpense: (ExpenseEntity) -> Unit,
     onOpenAddExpense: () -> Unit,
     onViewPhoto: (String) -> Unit = {},
+    isDarkMode: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val textPrimary = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val textSecondary = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val textChip = if (isDarkMode) Color(0xFFE2E8F0) else Color(0xFF334155)
+    val accentEmerald = if (isDarkMode) Color(0xFF10B981) else Color(0xFF047857)
+    val accentMintText = if (isDarkMode) Color(0xFF34D399) else Color(0xFF047857)
+    val rowPalette = remember(isDarkMode) {
+        TxRowThemePalette(
+            textPrimary = if (isDarkMode) Color.White else Color(0xFF0F172A),
+            textSecondary = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B),
+            textChip = if (isDarkMode) Color(0xFFE2E8F0) else Color(0xFF334155),
+            photoTint = if (isDarkMode) MintPrimary else Color(0xFF047857),
+            pillBg = if (isDarkMode) Color(0x22FFFFFF) else Color(0xB8FFFFFF),
+            pillBorder = if (isDarkMode) Color(0x38FFFFFF) else Color(0x440F172A),
+            photoBg = if (isDarkMode) MintPrimary.copy(alpha = 0.18f) else MintPrimary.copy(alpha = 0.14f),
+            photoBorder = MintPrimary.copy(alpha = if (isDarkMode) 0.55f else 0.45f),
+            deleteBg = if (isDarkMode) RoseExpense.copy(alpha = 0.14f) else RoseExpense.copy(alpha = 0.10f),
+            deleteBorder = RoseExpense.copy(alpha = if (isDarkMode) 0.42f else 0.34f)
+        )
+    }
+
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
-    val integerFormat = remember { DecimalFormat("#,##0") }
+    val activeCategories = remember(categories) { categories.filter { !it.isArchived } }
 
     var showFilters by remember { mutableStateOf(false) }
     var currentPage by remember { mutableIntStateOf(1) }
     val pageSize = 15
 
-    val filteredExpenses = remember(expenses, searchQuery, selectedCategoryFilter, selectedPaymentFilter) {
-        val q = searchQuery.trim().lowercase()
-        expenses.filter { exp ->
-            val matchesCategory = selectedCategoryFilter == "all" || exp.categoryId == selectedCategoryFilter
-            val matchesPayment = selectedPaymentFilter == "all" ||
-                AppFormatters.normalizePaymentMethodKey(exp.paymentMethod) == AppFormatters.normalizePaymentMethodKey(selectedPaymentFilter)
-            val matchesSearch = q.isEmpty() ||
-                    exp.description.lowercase().contains(q) ||
-                    (exp.notes?.lowercase()?.contains(q) == true) ||
-                    (categoryMap[exp.categoryId]?.name?.lowercase()?.contains(q) == true) ||
-                    (exp.subcategoryId?.lowercase()?.contains(q) == true) ||
-                    exp.amount.toString().contains(q)
-            matchesCategory && matchesPayment && matchesSearch
+    val useSyncCompute = expenses.size <= 200
+    val syncFilteredBundle = remember(
+        if (useSyncCompute) expenses else null,
+        if (useSyncCompute) searchQuery else "",
+        if (useSyncCompute) selectedCategoryFilter else "",
+        if (useSyncCompute) selectedPaymentFilter else "",
+        if (useSyncCompute) categoryMap else null,
+        if (useSyncCompute) currencySymbol else ""
+    ) {
+        if (useSyncCompute) {
+            computeFilteredTransactions(
+                expenses = expenses,
+                searchQuery = searchQuery,
+                selectedCategoryFilter = selectedCategoryFilter,
+                selectedPaymentFilter = selectedPaymentFilter,
+                categoryMap = categoryMap,
+                currencySymbol = currencySymbol
+            )
+        } else {
+            null
         }
     }
+    var asyncFilteredBundle by remember { mutableStateOf<TxFilteredBundle?>(null) }
+    LaunchedEffect(expenses, searchQuery, selectedCategoryFilter, selectedPaymentFilter, categoryMap, currencySymbol) {
+        if (expenses.size > 200) {
+            asyncFilteredBundle = withContext(Dispatchers.Default) {
+                computeFilteredTransactions(
+                    expenses = expenses,
+                    searchQuery = searchQuery,
+                    selectedCategoryFilter = selectedCategoryFilter,
+                    selectedPaymentFilter = selectedPaymentFilter,
+                    categoryMap = categoryMap,
+                    currencySymbol = currencySymbol
+                )
+            }
+        }
+    }
+    val emptyFilteredBundle = remember(currencySymbol) {
+        TxFilteredBundle(emptyList(), "${currencySymbol}0")
+    }
+    val filteredBundle = syncFilteredBundle ?: asyncFilteredBundle ?: emptyFilteredBundle
+    val filteredExpenses = filteredBundle.filteredExpenses
+    val totalFilteredFormatted = filteredBundle.totalFilteredFormatted
+
+    @OptIn(ExperimentalFoundationApi::class)
+    val listState = rememberLazyListState(
+        prefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 4) }
+    )
 
     // Reset pagination to page 1 whenever filters or search query change
     LaunchedEffect(searchQuery, selectedCategoryFilter, selectedPaymentFilter, filteredExpenses.size) {
         currentPage = 1
     }
 
-    val totalFiltered = remember(filteredExpenses) { filteredExpenses.sumOf { it.amount } }
-    val totalRecords = filteredExpenses.size
-    val totalPages = remember(totalRecords, pageSize) { maxOf(1, (totalRecords + pageSize - 1) / pageSize) }
-
-    val pagedExpenses = remember(filteredExpenses, currentPage, pageSize, groupByDay) {
-        if (groupByDay) {
-            filteredExpenses
-        } else {
-            val start = (currentPage - 1) * pageSize
-            filteredExpenses.drop(start).take(pageSize)
+    LaunchedEffect(currentPage, groupByDay) {
+        if (listState.firstVisibleItemIndex > 1) {
+            listState.scrollToItem(0)
         }
     }
 
-    val groupedExpenses = remember(pagedExpenses, groupByDay) {
-        if (!groupByDay) null
-        else pagedExpenses.groupBy { it.expenseDate }
+    val totalRecords = filteredExpenses.size
+    val totalPages = maxOf(1, (totalRecords + pageSize - 1) / pageSize)
+
+    val pagedExpenses = remember(filteredExpenses, currentPage, pageSize, groupByDay) {
+        if (groupByDay || filteredExpenses.isEmpty()) {
+            filteredExpenses
+        } else {
+            val start = ((currentPage - 1) * pageSize).coerceIn(0, filteredExpenses.size)
+            val end = (start + pageSize).coerceAtMost(filteredExpenses.size)
+            filteredExpenses.subList(start, end)
+        }
     }
 
-    val isFilterActive = selectedCategoryFilter != "all" || selectedPaymentFilter != "all"
-    val paymentMethods = listOf("all", "Cash", "UPI", "Debit Card", "Credit Card", "Bank Transfer", "Other")
-
-    // CSV Export function
-    val handleExportCsv: () -> Unit = {
-        try {
-            if (filteredExpenses.isEmpty()) {
-                Toast.makeText(context, "No transactions to export", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(context, "Preparing CSV export (${filteredExpenses.size} records)...", Toast.LENGTH_SHORT).show()
-                val sb = java.lang.StringBuilder()
-                sb.append("Date,Time,Description,Category,Subcategory,Amount,Payment Method,Notes\n")
-                filteredExpenses.forEach { exp ->
-                    val cat = AppFormatters.escapeCsv(categoryMap[exp.categoryId]?.name ?: exp.categoryId)
-                    val sub = AppFormatters.escapeCsv(exp.subcategoryId ?: "")
-                    val desc = AppFormatters.escapeCsv(exp.description)
-                    val pm = AppFormatters.escapeCsv(exp.paymentMethod)
-                    val notes = AppFormatters.escapeCsv(exp.notes ?: "")
-                    sb.append("\"${exp.expenseDate}\",\"${exp.expenseTime}\",\"$desc\",\"$cat\",\"$sub\",${exp.amount},\"$pm\",\"$notes\"\n")
-                }
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "Bikash Hisab Expenses Export")
-                    putExtra(Intent.EXTRA_TEXT, sb.toString())
-                }
-                context.startActivity(Intent.createChooser(intent, "Export Expenses CSV"))
+    // Precompute formatted row UI models & grouped day sections (offloaded to Dispatchers.Default for large grouped lists)
+    val useSyncRows = pagedExpenses.size <= 200
+    val syncRowsAndSections = remember(
+        if (useSyncRows) pagedExpenses else null,
+        if (useSyncRows) categoryMap else null,
+        if (useSyncRows) currencySymbol else "",
+        if (useSyncRows) groupByDay else false
+    ) {
+        if (useSyncRows) {
+            computeTxRowsAndSections(pagedExpenses, categoryMap, currencySymbol, groupByDay)
+        } else {
+            null
+        }
+    }
+    var asyncRowsAndSections by remember {
+        mutableStateOf<Pair<List<TransactionRowUi>, List<GroupedDaySectionUi>>?>(null)
+    }
+    LaunchedEffect(pagedExpenses, categoryMap, currencySymbol, groupByDay) {
+        if (pagedExpenses.size > 200) {
+            asyncRowsAndSections = withContext(Dispatchers.Default) {
+                computeTxRowsAndSections(pagedExpenses, categoryMap, currencySymbol, groupByDay)
             }
-        } catch (e: Exception) {
-            Toast.makeText(context, "Export error: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val (pagedRowModels, groupedSections) = syncRowsAndSections
+        ?: asyncRowsAndSections
+        ?: (emptyList<TransactionRowUi>() to emptyList())
+
+    val isFilterActive = selectedCategoryFilter != "all" || selectedPaymentFilter != "all"
+    val handlePaymentTap = remember(onPaymentFilterChange, context) {
+        { pm: String ->
+            onPaymentFilterChange(pm)
+            Toast.makeText(context, "Filtered by $pm", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val handleDuplicateTap = remember(onDuplicateExpense, context) {
+        { exp: ExpenseEntity ->
+            onDuplicateExpense(exp)
+            Toast.makeText(context, "Expense duplicated", Toast.LENGTH_SHORT).show()
         }
     }
 
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp),
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // TOP TOTAL & ACTIONS HERO CARD (Matches screenshot exactly)
-        item {
-            Spacer(modifier = Modifier.height(4.dp))
-            Card(
+        // TOP TOTAL & ACTIONS HERO CARD (Liquid Glass)
+        item(key = "tx_hero_card", contentType = "tx_hero") {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("filtered_expenses_hero_card"),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0C1826)),
-                border = BorderStroke(1.dp, Color(0xFF1E293B)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    .graphicsLayer()
+                    .liquidGlassHeroCard(isDarkMode = isDarkMode, shape = TxHeroShape)
+                    .padding(18.dp)
+                    .testTag("filtered_expenses_hero_card")
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp)
+                // Small Header: [$] FILTERED EXPENSES TOTAL
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Small Header: [$] FILTERED EXPENSES TOTAL
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .liquidGlassIconBox(isDarkMode, MintPrimary, TxSmallIconShape7),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF062A24)),
-                            contentAlignment = Alignment.Center
+                        Icon(
+                            imageVector = Icons.Default.Payments,
+                            contentDescription = null,
+                            tint = accentEmerald,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Text(
+                        text = AppStrings.pick(language, "FILTERED EXPENSES TOTAL", "মোট খরচ (ফিল্টার)", "कुल खर्च (फ़िल्टर)"),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentMintText,
+                        letterSpacing = 1.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Big amount: ₹1,42,384  (28 transactions)
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = totalFilteredFormatted,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Black,
+                        color = textPrimary
+                    )
+                    Text(
+                        text = AppStrings.pick(language, "($totalRecords transactions)", "($totalRecords টি লেনদেন)", "($totalRecords लेन-देन)"),
+                        fontSize = 13.sp,
+                        color = textSecondary,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Action buttons: [ Group by Day ]  [ + Add Expense ] (Liquid Glass)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .liquidGlassPill(
+                                isDarkMode = isDarkMode,
+                                shape = TxPillShape13,
+                                isSelected = groupByDay,
+                                accentColor = MintPrimary
+                            )
+                            .clickable { onToggleGroupByDay() }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("group_by_day_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Payments,
+                                imageVector = Icons.Default.ViewAgenda,
                                 contentDescription = null,
-                                tint = Color(0xFF10B981),
-                                modifier = Modifier.size(13.dp)
+                                tint = if (groupByDay) accentMintText else textPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = AppStrings.t("group_by_day", language),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (groupByDay) accentMintText else textPrimary
                             )
                         }
-                        Text(
-                            text = "FILTERED EXPENSES TOTAL",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF34D399),
-                            letterSpacing = 1.sp
-                        )
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Big amount: ₹1,42,384  (28 transactions)
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Box(
+                        modifier = Modifier
+                            .liquidGlassButton(
+                                isDarkMode = isDarkMode,
+                                shape = TxBtnPillShape22,
+                                accentColor = MintPrimary
+                            )
+                            .clickable { onOpenAddExpense() }
+                            .padding(horizontal = 20.dp, vertical = 11.dp)
+                            .testTag("hero_add_expense_button"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "${currencySymbol}${integerFormat.format(totalFiltered)}",
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "($totalRecords transactions)",
-                            fontSize = 13.sp,
-                            color = Color(0xFF94A3B8),
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Action buttons Row 1: [ ▤ Group by Day ]  [ 📄 Export CSV ]
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Group by Day button
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (groupByDay) Color(0xFF064E3B) else Color(0xFF132235))
-                                .border(
-                                    BorderStroke(
-                                        1.dp,
-                                        if (groupByDay) Color(0xFF10B981) else Color(0xFF26354A)
-                                    ),
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable { onToggleGroupByDay() }
-                                .padding(horizontal = 14.dp, vertical = 9.dp)
-                                .testTag("group_by_day_button"),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ViewAgenda,
-                                    contentDescription = null,
-                                    tint = if (groupByDay) Color(0xFF34D399) else Color(0xFFE2E8F0),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Group by Day",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (groupByDay) Color(0xFF34D399) else Color(0xFFE2E8F0)
-                                )
-                            }
-                        }
-
-                        // Export CSV button
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF132235))
-                                .border(
-                                    BorderStroke(1.dp, Color(0xFF26354A)),
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable { handleExportCsv() }
-                                .padding(horizontal = 14.dp, vertical = 9.dp)
-                                .testTag("export_csv_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Description,
-                                    contentDescription = null,
-                                    tint = Color(0xFF10B981),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Export CSV",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFE2E8F0)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Action button Row 2: [ + Add Expense ]
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(Color(0xFF00D09C))
-                                .clickable { onOpenAddExpense() }
-                                .padding(horizontal = 20.dp, vertical = 10.dp)
-                                .testTag("hero_add_expense_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = Color(0xFF060D17),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Add Expense",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF060D17)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = Color(0xFF062322),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = AppStrings.t("add_expense", language),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF062322)
+                            )
                         }
                     }
                 }
@@ -382,24 +457,28 @@ fun TransactionsScreen(
         }
 
         // SEARCH BAR & FILTER BUTTON
-        item {
-            Column(modifier = Modifier.fillMaxWidth()) {
+        item(key = "tx_search_bar", contentType = "tx_search") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer()
+            ) {
                 // Search Input Field
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchChange,
                     placeholder = {
                         Text(
-                            text = "Search by description, notes, category...",
+                            text = AppStrings.t("search_hint", language),
                             fontSize = 13.sp,
-                            color = Color(0xFF64748B)
+                            color = textSecondary
                         )
                     },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = null,
-                            tint = Color(0xFF94A3B8),
+                            tint = textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -409,22 +488,15 @@ fun TransactionsScreen(
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Clear",
-                                    tint = Color(0xFF94A3B8),
+                                    tint = textSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFF0C1826),
-                        unfocusedContainerColor = Color(0xFF0C1826),
-                        focusedBorderColor = Color(0xFF10B981),
-                        unfocusedBorderColor = Color(0xFF1E293B),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
+                    shape = TxSearchShape,
+                    colors = liquidGlassTextFieldColors(isDarkMode, accentEmerald),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("transactions_search_input")
@@ -432,7 +504,7 @@ fun TransactionsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Filters Button Row (Right aligned matching screenshot)
+                // Filters Button Row (Liquid Glass Pill)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -440,17 +512,14 @@ fun TransactionsScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (showFilters || isFilterActive) Color(0xFF1E293B) else Color(0xFF132235))
-                            .border(
-                                BorderStroke(
-                                    1.dp,
-                                    if (isFilterActive) Color(0xFF10B981) else Color(0xFF26354A)
-                                ),
-                                RoundedCornerShape(10.dp)
+                            .liquidGlassPill(
+                                isDarkMode = isDarkMode,
+                                shape = TxPillShape12,
+                                isSelected = showFilters || isFilterActive,
+                                accentColor = MintPrimary
                             )
                             .clickable { showFilters = !showFilters }
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                             .testTag("filters_toggle_button"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -461,121 +530,132 @@ fun TransactionsScreen(
                             Icon(
                                 imageVector = Icons.Default.FilterList,
                                 contentDescription = null,
-                                tint = if (isFilterActive) Color(0xFF10B981) else Color(0xFFCBD5E1),
+                                tint = if (isFilterActive || showFilters) accentMintText else textChip,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = if (isFilterActive) "Filters (Active)" else "Filters",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isFilterActive) Color(0xFF10B981) else Color(0xFFCBD5E1)
+                                color = if (isFilterActive || showFilters) accentMintText else textChip
                             )
                         }
                     }
                 }
 
-                // Expandable Filters Panel
+                // Expandable Filters Panel (Liquid Glass Card)
                 AnimatedVisibility(
                     visible = showFilters,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
+                    enter = appExpandPanelEnter(),
+                    exit = appExpandPanelExit()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF0C1826))
-                            .border(BorderStroke(1.dp, Color(0xFF1E293B)), RoundedCornerShape(14.dp))
+                            .liquidGlassCard(isDarkMode = isDarkMode, shape = TxFilterPanelShape)
                             .padding(14.dp)
                     ) {
                         Text(
-                            text = "Filter by Category",
+                            text = AppStrings.pick(language, "Filter by Category", "ক্যাটাগরি অনুযায়ী ফিল্টার", "श्रेणी से फ़िल्टर करें"),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF94A3B8)
+                            color = textSecondary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // Category Chips
+                        val catFilterRowState = rememberLazyListState()
+                        val payFilterRowState = rememberLazyListState()
+                        val chipSelectedBg = remember(isDarkMode) {
+                            MintPrimary.copy(alpha = if (isDarkMode) 0.24f else 0.16f)
+                        }
+                        val chipSelectedBorder = remember(isDarkMode) {
+                            MintPrimary.copy(alpha = if (isDarkMode) 0.72f else 0.58f)
+                        }
+                        val chipUnselectedBg = remember(isDarkMode) {
+                            if (isDarkMode) Color(0xFF141A26).copy(alpha = 0.80f) else Color(0xFFF6F8FB)
+                        }
+                        val chipUnselectedBorder = remember(isDarkMode) {
+                            if (isDarkMode) Color.White.copy(alpha = 0.18f) else Color(0xFFD5DFEA)
+                        }
+                        val onSelectAllCategories = remember(onCategoryFilterChange) { { onCategoryFilterChange("all") } }
+
+                        // Category Chips (Lightweight Frosted Pills for silky 120Hz horizontal scroll)
                         LazyRow(
+                            state = catFilterRowState,
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            contentPadding = PaddingValues(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            item {
-                                val isSelected = selectedCategoryFilter == "all"
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSelected) MintPrimary else Color(0xFF132235))
-                                        .clickable { onCategoryFilterChange("all") }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = "All Categories",
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) Color(0xFF060D17) else Color(0xFFCBD5E1)
-                                    )
-                                }
+                            item(key = "cat_all", contentType = "filter_chip") {
+                                TransactionFilterChip(
+                                    label = AppStrings.pick(language, "All Categories", "সব ক্যাটাগরি", "सभी श्रेणियां"),
+                                    isSelected = selectedCategoryFilter == "all",
+                                    selectedBg = chipSelectedBg,
+                                    selectedBorder = chipSelectedBorder,
+                                    unselectedBg = chipUnselectedBg,
+                                    unselectedBorder = chipUnselectedBorder,
+                                    selectedTextColor = accentMintText,
+                                    unselectedTextColor = textChip,
+                                    onClick = onSelectAllCategories
+                                )
                             }
-                            items(categories.filter { !it.isArchived }) { cat ->
-                                val isSelected = selectedCategoryFilter == cat.id
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSelected) MintPrimary else Color(0xFF132235))
-                                        .clickable { onCategoryFilterChange(cat.id) }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = cat.name,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) Color(0xFF060D17) else Color(0xFFCBD5E1)
-                                    )
+                            items(activeCategories, key = { it.id }, contentType = { "filter_chip" }) { cat ->
+                                val onCatClick = remember(onCategoryFilterChange, cat.id) {
+                                    { onCategoryFilterChange(cat.id) }
                                 }
+                                TransactionFilterChip(
+                                    label = cat.name,
+                                    isSelected = selectedCategoryFilter == cat.id,
+                                    selectedBg = chipSelectedBg,
+                                    selectedBorder = chipSelectedBorder,
+                                    unselectedBg = chipUnselectedBg,
+                                    unselectedBorder = chipUnselectedBorder,
+                                    selectedTextColor = accentMintText,
+                                    unselectedTextColor = textChip,
+                                    onClick = onCatClick
+                                )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Filter by Payment Method",
+                            text = AppStrings.pick(language, "Filter by Payment Method", "পেমেন্ট মাধ্যম অনুযায়ী ফিল্টার", "भुगतान माध्यम से फ़िल्टर करें"),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF94A3B8)
+                            color = textSecondary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // Payment Chips
+                        // Payment Chips (Lightweight Frosted Pills for silky 120Hz horizontal scroll)
                         LazyRow(
+                            state = payFilterRowState,
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            contentPadding = PaddingValues(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            items(paymentMethods) { pm ->
-                                val isSelected = selectedPaymentFilter == pm
-                                val label = if (pm == "all") "All Methods" else pm
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSelected) Color(0xFF10B981) else Color(0xFF132235))
-                                        .clickable { onPaymentFilterChange(pm) }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) Color.White else Color(0xFFCBD5E1)
-                                    )
+                            items(TX_PAYMENT_METHODS, key = { it }, contentType = { "filter_chip" }) { pm ->
+                                val onPayClick = remember(onPaymentFilterChange, pm) {
+                                    { onPaymentFilterChange(pm) }
                                 }
+                                TransactionFilterChip(
+                                    label = if (pm == "all") AppStrings.pick(language, "All Methods", "সব মাধ্যম", "सभी माध्यम") else pm,
+                                    isSelected = selectedPaymentFilter == pm,
+                                    selectedBg = chipSelectedBg,
+                                    selectedBorder = chipSelectedBorder,
+                                    unselectedBg = chipUnselectedBg,
+                                    unselectedBorder = chipUnselectedBorder,
+                                    selectedTextColor = accentMintText,
+                                    unselectedTextColor = textChip,
+                                    onClick = onPayClick
+                                )
                             }
                         }
 
                         if (isFilterActive) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Clear all filters",
+                                text = AppStrings.pick(language, "Clear all filters", "সব ফিল্টার মুছুন", "सभी फ़िल्टर हटाएं"),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = RoseExpense,
@@ -594,7 +674,7 @@ fun TransactionsScreen(
 
         // TRANSACTION CARDS LIST
         if (filteredExpenses.isEmpty()) {
-            item {
+            item(key = "tx_empty_state", contentType = "tx_empty") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -602,16 +682,15 @@ fun TransactionsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No transactions found matching your criteria.",
+                        text = AppStrings.t("no_expenses", language),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF94A3B8)
+                        color = textSecondary
                     )
                 }
             }
-        } else if (groupByDay && groupedExpenses != null) {
-            groupedExpenses.forEach { (date, dayExpenses) ->
-                val dayTotal = dayExpenses.sumOf { it.amount }
-                item(key = "day_header_$date") {
+        } else if (groupByDay) {
+            groupedSections.forEach { section ->
+                item(key = "day_header_${section.date}", contentType = "day_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -620,56 +699,42 @@ fun TransactionsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = AppFormatters.formatDateDisplay(date),
+                            text = section.formattedDate,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = textPrimary
                         )
                         Text(
-                            text = "Total: ${currencySymbol}${integerFormat.format(dayTotal)}",
+                            text = section.formattedTotal,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = RoseExpense
                         )
                     }
                 }
-                items(dayExpenses, key = { it.id }) { exp ->
-                    ScreenshotExpenseCardItem(
-                        exp = exp,
-                        categoryMap = categoryMap,
-                        currencySymbol = currencySymbol,
-                        integerFormat = integerFormat,
-                        onPaymentFilter = { pm ->
-                            onPaymentFilterChange(pm)
-                            Toast.makeText(context, "Filtered by $pm", Toast.LENGTH_SHORT).show()
-                        },
-                        onDuplicate = {
-                            onDuplicateExpense(exp)
-                            Toast.makeText(context, "Expense duplicated", Toast.LENGTH_SHORT).show()
-                        },
-                        onEdit = { onEditExpense(exp) },
-                        onDelete = { onDeleteExpense(exp) },
+                items(section.rows, key = { it.expense.id }, contentType = { "expense_card" }) { row ->
+                    TransactionRowCard(
+                        row = row,
+                        isDarkMode = isDarkMode,
+                        palette = rowPalette,
+                        onPaymentFilter = handlePaymentTap,
+                        onDuplicate = handleDuplicateTap,
+                        onEdit = onEditExpense,
+                        onDelete = onDeleteExpense,
                         onViewPhoto = onViewPhoto
                     )
                 }
             }
         } else {
-            items(pagedExpenses, key = { it.id }) { exp ->
-                ScreenshotExpenseCardItem(
-                    exp = exp,
-                    categoryMap = categoryMap,
-                    currencySymbol = currencySymbol,
-                    integerFormat = integerFormat,
-                    onPaymentFilter = { pm ->
-                        onPaymentFilterChange(pm)
-                        Toast.makeText(context, "Filtered by $pm", Toast.LENGTH_SHORT).show()
-                    },
-                    onDuplicate = {
-                        onDuplicateExpense(exp)
-                        Toast.makeText(context, "Expense duplicated", Toast.LENGTH_SHORT).show()
-                    },
-                    onEdit = { onEditExpense(exp) },
-                    onDelete = { onDeleteExpense(exp) },
+            items(pagedRowModels, key = { it.expense.id }, contentType = { "expense_card" }) { row ->
+                TransactionRowCard(
+                    row = row,
+                    isDarkMode = isDarkMode,
+                    palette = rowPalette,
+                    onPaymentFilter = handlePaymentTap,
+                    onDuplicate = handleDuplicateTap,
+                    onEdit = onEditExpense,
+                    onDelete = onDeleteExpense,
                     onViewPhoto = onViewPhoto
                 )
             }
@@ -677,13 +742,14 @@ fun TransactionsScreen(
 
         // BOTTOM PAGINATION FOOTER (Only when not grouped by day)
         if (!groupByDay && totalRecords > 0) {
-            item {
+            item(key = "tx_pagination_footer", contentType = "tx_pagination") {
                 val startIndex = (currentPage - 1) * pageSize + 1
                 val endIndex = minOf(currentPage * pageSize, totalRecords)
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer()
                         .padding(vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -691,21 +757,21 @@ fun TransactionsScreen(
                     Text(
                         text = buildAnnotatedString {
                             append("Showing ")
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textPrimary)) {
                                 append("$startIndex")
                             }
                             append(" to ")
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textPrimary)) {
                                 append("$endIndex")
                             }
                             append(" of ")
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textPrimary)) {
                                 append("$totalRecords")
                             }
                             append(" records")
                         },
                         fontSize = 13.sp,
-                        color = Color(0xFF94A3B8)
+                        color = textSecondary
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -715,18 +781,15 @@ fun TransactionsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Previous Page Button
+                        // Previous Page Button (Liquid Glass)
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (currentPage > 1) Color(0xFF132235) else Color(0xFF0F1A28))
-                                .border(
-                                    BorderStroke(
-                                        1.dp,
-                                        if (currentPage > 1) Color(0xFF26354A) else Color(0xFF162338)
-                                    ),
-                                    RoundedCornerShape(10.dp)
+                                .size(42.dp)
+                                .liquidGlassPill(
+                                    isDarkMode = isDarkMode,
+                                    shape = TxPillShape12,
+                                    isSelected = currentPage > 1,
+                                    accentColor = MintPrimary
                                 )
                                 .clickable(enabled = currentPage > 1) {
                                     if (currentPage > 1) currentPage--
@@ -737,7 +800,7 @@ fun TransactionsScreen(
                             Icon(
                                 imageVector = Icons.Default.ChevronLeft,
                                 contentDescription = "Previous Page",
-                                tint = if (currentPage > 1) Color.White else Color(0xFF475569),
+                                tint = if (currentPage > 1) textPrimary else textSecondary.copy(alpha = 0.45f),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -746,21 +809,18 @@ fun TransactionsScreen(
                             text = "Page $currentPage of $totalPages",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            color = textPrimary
                         )
 
-                        // Next Page Button
+                        // Next Page Button (Liquid Glass)
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (currentPage < totalPages) Color(0xFF132235) else Color(0xFF0F1A28))
-                                .border(
-                                    BorderStroke(
-                                        1.dp,
-                                        if (currentPage < totalPages) Color(0xFF26354A) else Color(0xFF162338)
-                                    ),
-                                    RoundedCornerShape(10.dp)
+                                .size(42.dp)
+                                .liquidGlassPill(
+                                    isDarkMode = isDarkMode,
+                                    shape = TxPillShape12,
+                                    isSelected = currentPage < totalPages,
+                                    accentColor = MintPrimary
                                 )
                                 .clickable(enabled = currentPage < totalPages) {
                                     if (currentPage < totalPages) currentPage++
@@ -771,7 +831,7 @@ fun TransactionsScreen(
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = "Next Page",
-                                tint = if (currentPage < totalPages) Color.White else Color(0xFF475569),
+                                tint = if (currentPage < totalPages) textPrimary else textSecondary.copy(alpha = 0.45f),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -779,274 +839,232 @@ fun TransactionsScreen(
                 }
             }
         }
-
-        item {
-            Spacer(modifier = Modifier.height(108.dp))
-        }
     }
 }
 
-/**
- * Transaction Card Item meticulously matching the uploaded screenshot:
- * - Left: Category icon inside a tinted rounded container
- * - Middle: Description, Category • Subcategory subtitle
- * - Top-Right: Amount in bold pink-red (-₹XXX)
- * - Bottom Row: Date/Time on left, and Payment Pill + [Copy] [Edit] [Delete] icons on right
- */
 @Composable
-fun ScreenshotExpenseCardItem(
-    exp: ExpenseEntity,
-    categoryMap: Map<String, CategoryEntity>,
-    currencySymbol: String,
-    integerFormat: DecimalFormat,
-    onDuplicate: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onPaymentFilter: (String) -> Unit = {},
-    onViewPhoto: (String) -> Unit = {}
+private fun TransactionRowCard(
+    row: TransactionRowUi,
+    isDarkMode: Boolean,
+    palette: TxRowThemePalette,
+    onDuplicate: (ExpenseEntity) -> Unit,
+    onEdit: (ExpenseEntity) -> Unit,
+    onDelete: (ExpenseEntity) -> Unit,
+    onPaymentFilter: (String) -> Unit,
+    onViewPhoto: (String) -> Unit
 ) {
-    val cat = categoryMap[exp.categoryId]
-    val catName = cat?.name ?: "Other Expenses"
-    val catColor = try {
-        Color(android.graphics.Color.parseColor(cat?.colorHex ?: "#10B981"))
-    } catch (_: Exception) {
-        EmeraldPrimary
-    }
+    val exp = row.expense
+    val textPrimary = palette.textPrimary
+    val textSecondary = palette.textSecondary
+    val textChip = palette.textChip
+    val photoTint = palette.photoTint
 
-    val catIcon = resolveCategoryIcon(exp.categoryId, cat?.icon)
-    val formattedDateTime = formatExpenseDateTime(exp.expenseDate, exp.expenseTime)
+    val pillBg = palette.pillBg
+    val pillBorder = palette.pillBorder
+    val photoBg = palette.photoBg
+    val photoBorder = palette.photoBorder
+    val deleteBg = palette.deleteBg
+    val deleteBorder = palette.deleteBorder
 
-    // Format subcategory subtitle: e.g. "Groceries & Household • Vegetables"
-    val subcategoryText = if (!exp.subcategoryId.isNullOrBlank()) {
-        "$catName • ${exp.subcategoryId}"
-    } else {
-        catName
-    }
-
-    // Clean payment method display: simplify "bKash / Nagad / UPI" or "UPI (GPay/PhonePe...)" to "UPI"
-    val paymentDisplay = AppFormatters.normalizePaymentMethodKey(exp.paymentMethod)
-
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onEdit() }
-            .testTag("expense_item_${exp.id}"),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0C1826)),
-        border = BorderStroke(1.dp, Color(0xFF162338)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .graphicsLayer()
+            .liquidGlassListRow(isDarkMode = isDarkMode, shape = TxCardShape20)
+            .clickable { onEdit(exp) }
+            .padding(horizontal = 14.dp, vertical = 13.dp)
+            .testTag("expense_item_${exp.id}")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // TOP ROW: Category Icon + Description + Amount
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .liquidGlassIconBox(isDarkMode, row.catColor, TxPillShape13),
+                contentAlignment = Alignment.Center
             ) {
-                // Category Icon Box
+                Icon(
+                    imageVector = row.catIcon,
+                    contentDescription = row.catName,
+                    tint = row.catColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = exp.description,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+
+                    Text(
+                        text = row.formattedAmount,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RoseExpense,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = row.subtitleText,
+                    fontSize = 12.sp,
+                    color = textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = row.formattedDateTime,
+                fontSize = 12.sp,
+                color = textSecondary
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (!exp.photoPath.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fastGlassBadge(photoBg, photoBorder, cornerRadius = 8.dp, borderWidth = 0.8.dp)
+                            .clickable { exp.photoPath?.let(onViewPhoto) }
+                            .padding(horizontal = 7.dp, vertical = 4.dp)
+                            .testTag("photo_pill_${exp.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Photo,
+                            contentDescription = "View Receipt Photo",
+                            tint = photoTint,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(catColor.copy(alpha = 0.15f)),
+                        .fastGlassBadge(pillBg, pillBorder, cornerRadius = 8.dp, borderWidth = 0.8.dp)
+                        .clickable { onPaymentFilter(row.paymentDisplay) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("payment_pill_${exp.id}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = row.paymentDisplay,
+                        fontSize = 11.sp,
+                        color = textChip,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .fastGlassBadge(pillBg, pillBorder, cornerRadius = 9.dp, borderWidth = 0.8.dp)
+                        .clickable { onDuplicate(exp) }
+                        .testTag("duplicate_expense_${exp.id}"),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = catIcon,
-                        contentDescription = catName,
-                        tint = catColor,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Duplicate",
+                        tint = textSecondary,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                // Middle: Title & Category Subtitle
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = exp.description,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-
-                        // Amount (Top Right in vivid red-pink, e.g. -₹280)
-                        Text(
-                            text = "-${currencySymbol}${integerFormat.format(exp.amount)}",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFF43F5E),
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = subcategoryText,
-                        fontSize = 12.sp,
-                        color = Color(0xFF94A3B8),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // BOTTOM ROW: Date/Time on left, Payment Pill & Actions on right
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Date & Time: "29 Oct 2026 • 09:00 AM"
-                Text(
-                    text = formattedDateTime,
-                    fontSize = 12.sp,
-                    color = Color(0xFF94A3B8)
-                )
-
-                // Right: [ Payment Pill ] [ Copy ] [ Edit ] [ Delete ]
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .fastGlassBadge(pillBg, pillBorder, cornerRadius = 9.dp, borderWidth = 0.8.dp)
+                        .clickable { onEdit(exp) }
+                        .testTag("edit_expense_${exp.id}"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // Photo Receipt Pill if attached
-                    if (!exp.photoPath.isNullOrBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF062A24))
-                                .border(BorderStroke(1.dp, MintPrimary.copy(alpha = 0.5f)), RoundedCornerShape(6.dp))
-                                .clickable { onViewPhoto(exp.photoPath) }
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                                .testTag("photo_pill_${exp.id}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Photo,
-                                contentDescription = "View Receipt Photo",
-                                tint = MintPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit",
+                        tint = textSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
 
-                    // Payment Method Pill (Tap to filter by this method)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF132235))
-                            .border(BorderStroke(1.dp, Color(0xFF26354A)), RoundedCornerShape(6.dp))
-                            .clickable { onPaymentFilter(paymentDisplay) }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                            .testTag("payment_pill_${exp.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = paymentDisplay,
-                            fontSize = 11.sp,
-                            color = Color(0xFFCBD5E1),
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    // Copy / Duplicate Icon
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF132235))
-                            .clickable { onDuplicate() }
-                            .testTag("duplicate_expense_${exp.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Duplicate",
-                            tint = Color(0xFF94A3B8),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-
-                    // Edit Icon
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF132235))
-                            .clickable { onEdit() }
-                            .testTag("edit_expense_${exp.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit",
-                            tint = Color(0xFF94A3B8),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-
-                    // Delete Icon
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF132235))
-                            .clickable { onDelete() }
-                            .testTag("delete_expense_${exp.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete",
-                            tint = Color(0xFF94A3B8),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .fastGlassBadge(deleteBg, deleteBorder, cornerRadius = 9.dp, borderWidth = 0.8.dp)
+                        .clickable { onDelete(exp) }
+                        .testTag("delete_expense_${exp.id}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete",
+                        tint = RoseExpense.copy(alpha = 0.88f),
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
         }
     }
 }
 
-/**
- * Formats YYYY-MM-DD and HH:mm to "29 Oct 2026 • 09:00 AM" matching the screenshot
- */
-private fun formatExpenseDateTime(dateStr: String, timeStr: String): String {
-    val datePart = try {
-        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val d = parser.parse(dateStr)
-        if (d != null) {
-            SimpleDateFormat("dd MMM yyyy", Locale.US).format(d)
-        } else dateStr
-    } catch (_: Exception) {
-        dateStr
+@Composable
+private fun TransactionFilterChip(
+    label: String,
+    isSelected: Boolean,
+    selectedBg: Color,
+    selectedBorder: Color,
+    unselectedBg: Color,
+    unselectedBorder: Color,
+    selectedTextColor: Color,
+    unselectedTextColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fastGlassBadge(
+                backgroundColor = if (isSelected) selectedBg else unselectedBg,
+                borderColor = if (isSelected) selectedBorder else unselectedBorder,
+                cornerRadius = 11.dp,
+                borderWidth = 0.9.dp
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = if (isSelected) selectedTextColor else unselectedTextColor
+        )
     }
-
-    val timePart = try {
-        val tParser = SimpleDateFormat("HH:mm", Locale.US)
-        val t = tParser.parse(timeStr)
-        if (t != null) {
-            SimpleDateFormat("hh:mm a", Locale.US).format(t)
-        } else timeStr
-    } catch (_: Exception) {
-        timeStr
-    }
-
-    return "$datePart • $timePart"
 }
 
 /**
@@ -1066,8 +1084,10 @@ private fun resolveCategoryIcon(catId: String, iconKey: String?): ImageVector {
         "cat_home" -> Icons.Default.Home
         "cat_travel" -> Icons.Default.Flight
         "cat_family" -> Icons.Default.People
+        "cat_dokan" -> Icons.Default.Store
         else -> when (iconKey?.lowercase()) {
             "shoppingcart" -> Icons.Default.ShoppingCart
+            "store", "shop", "dokan", "storefront" -> Icons.Default.Store
             "milk", "localdrink" -> Icons.Default.LocalDrink
             "utensilscrossed", "restaurant", "food" -> Icons.Default.Restaurant
             "fuel", "gas" -> Icons.Default.LocalGasStation
@@ -1082,4 +1102,86 @@ private fun resolveCategoryIcon(catId: String, iconKey: String?): ImageVector {
             else -> Icons.Default.Payments
         }
     }
+}
+
+private fun computeFilteredTransactions(
+    expenses: List<ExpenseEntity>,
+    searchQuery: String,
+    selectedCategoryFilter: String,
+    selectedPaymentFilter: String,
+    categoryMap: Map<String, CategoryEntity>,
+    currencySymbol: String
+): TxFilteredBundle {
+    val q = searchQuery.trim().lowercase()
+    val normalizedFilterPayment = if (selectedPaymentFilter == "all") "" else AppFormatters.normalizePaymentMethodKey(selectedPaymentFilter)
+    val hasQuery = q.isNotEmpty()
+    val hasDigitQuery = hasQuery && q.any { it.isDigit() }
+    val result = ArrayList<ExpenseEntity>(if (hasQuery || selectedCategoryFilter != "all" || selectedPaymentFilter != "all") 32 else expenses.size)
+    var sum = 0.0
+    for (exp in expenses) {
+        val matchesCategory = selectedCategoryFilter == "all" || exp.categoryId == selectedCategoryFilter
+        if (!matchesCategory) continue
+        val matchesPayment = selectedPaymentFilter == "all" ||
+            AppFormatters.normalizePaymentMethodKey(exp.paymentMethod) == normalizedFilterPayment
+        if (!matchesPayment) continue
+        val matchesSearch = !hasQuery ||
+            exp.description.contains(q, ignoreCase = true) ||
+            (exp.notes?.contains(q, ignoreCase = true) == true) ||
+            (categoryMap[exp.categoryId]?.name?.contains(q, ignoreCase = true) == true) ||
+            (exp.subcategoryId?.contains(q, ignoreCase = true) == true) ||
+            (hasDigitQuery && exp.amount.toString().contains(q))
+        if (matchesSearch) {
+            result.add(exp)
+            sum += exp.amount
+        }
+    }
+    return TxFilteredBundle(
+        filteredExpenses = result,
+        totalFilteredFormatted = "${currencySymbol}${AppFormatters.formatInteger(sum)}"
+    )
+}
+
+private fun computeTxRowsAndSections(
+    pagedExpenses: List<ExpenseEntity>,
+    categoryMap: Map<String, CategoryEntity>,
+    currencySymbol: String,
+    groupByDay: Boolean
+): Pair<List<TransactionRowUi>, List<GroupedDaySectionUi>> {
+    val rows = pagedExpenses.map { exp ->
+        val cat = categoryMap[exp.categoryId]
+        val catName = cat?.name ?: "Other Expenses"
+        val catColor = AppFormatters.parseColorHexCached(cat?.colorHex ?: "#10B981", Color(0xFF10B981))
+        val catIcon = resolveCategoryIcon(exp.categoryId, cat?.icon)
+        val subtitle = if (!exp.subcategoryId.isNullOrBlank()) "$catName • ${exp.subcategoryId}" else catName
+        TransactionRowUi(
+            expense = exp,
+            catName = catName,
+            catColor = catColor,
+            catIcon = catIcon,
+            formattedAmount = "-${currencySymbol}${AppFormatters.formatInteger(exp.amount)}",
+            subtitleText = subtitle,
+            formattedDateTime = AppFormatters.formatExpenseDateTime(exp.expenseDate, exp.expenseTime),
+            paymentDisplay = AppFormatters.normalizePaymentMethodKey(exp.paymentMethod)
+        )
+    }
+    val sections = if (!groupByDay) {
+        emptyList()
+    } else {
+        val map = LinkedHashMap<String, MutableList<TransactionRowUi>>()
+        val sums = HashMap<String, Double>()
+        for (row in rows) {
+            val date = row.expense.expenseDate
+            map.getOrPut(date) { ArrayList() }.add(row)
+            sums[date] = (sums[date] ?: 0.0) + row.expense.amount
+        }
+        map.entries.map { (date, list) ->
+            GroupedDaySectionUi(
+                date = date,
+                formattedDate = AppFormatters.formatDateDisplay(date),
+                formattedTotal = "Total: ${currencySymbol}${AppFormatters.formatInteger(sums[date] ?: 0.0)}",
+                rows = list
+            )
+        }
+    }
+    return rows to sections
 }

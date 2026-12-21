@@ -2,9 +2,8 @@
 
 This folder contains the ready-to-install Android APK files for **Bikash Hisab (Smart Expense & Budget Tracker)**.
 
-## Files:
-- **`BikashHisab.apk`**: Full standalone debug APK package.
-- **`app-debug.apk`**: Standard Android build debug APK.
+## File:
+- **`BikashHisab.apk`**: Single ready-to-install standalone debug APK saved in this `Bikash` folder after every successful build.
 
 ## How to Install on Android Mobile:
 1. **Download the APK**: Download `BikashHisab.apk` directly to your phone.
