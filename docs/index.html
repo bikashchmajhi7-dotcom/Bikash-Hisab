@@ -1,10 +1,9 @@
-<head>
-<meta name="google-site-verification" content="2FTeEmUrn2xE-fu_YY39_IzDXq4x8VenaghDDCZdL-U" />
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google-site-verification" content="2FTeEmUrn2xE-fu_YY39_IzDXq4x8VenaghDDCZdL-U" />
   <title>Bikash Hisab — Smart Expense &amp; Budget Tracker</title>
   <style>
     :root {
@@ -103,15 +102,81 @@
       color: var(--muted);
       font-size: 0.94rem;
     }
-    footer {
+    .site-footer {
       text-align: center;
       color: var(--muted);
       font-size: 0.88rem;
-      margin-top: 28px;
+      margin-top: 34px;
+      padding-top: 22px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
     }
-    footer a {
-      color: var(--mint);
+    .footer-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 8px 20px;
+    }
+    .site-footer a,
+    .site-footer button.footer-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: var(--muted);
       text-decoration: none;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    .site-footer a:hover,
+    .site-footer button.footer-link:hover {
+      color: var(--mint);
+      text-decoration: underline;
+    }
+    .footer-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    dialog.info-dialog {
+      margin: auto;
+      background: #0c1c1a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      max-width: 460px;
+      width: calc(100% - 32px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    dialog.info-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.65);
+    }
+    dialog.info-dialog h3 {
+      color: var(--mint);
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+    }
+    dialog.info-dialog p {
+      color: #e2e8f0;
+      font-size: 0.93rem;
+      margin-bottom: 16px;
+    }
+    dialog.info-dialog .dialog-close {
+      background: var(--mint);
+      color: #05231c;
+      border: none;
+      border-radius: 10px;
+      font-weight: 700;
+      padding: 8px 16px;
+      cursor: pointer;
     }
   </style>
 </head>
@@ -129,28 +194,75 @@
       </nav>
     </header>
 
-    <section class="grid">
-      <div class="card">
-        <h2>100% Local-First Privacy</h2>
-        <p>Your expenses, budgets, notes, and attendance records stay on your phone in an on-device Room database. No developer server collects your data.</p>
+    <section class="grid" id="docs">
+      <div class="card" id="security">
+        <h2>100% Local-First Security</h2>
+        <p>Your expenses, budgets, notes, and attendance records stay on your phone in an on-device Room database protected with salted wipe-password hashing. No developer server collects your data.</p>
       </div>
-      <div class="card">
+      <div class="card" id="status">
         <h2>Optional Google Drive Backup</h2>
-        <p>Sign in optionally with Google to save and restore backups exclusively in your private, hidden Google Drive App Data folder (<code>drive.appdata</code>).</p>
+        <p>Sign in optionally with Google to save and restore backups exclusively in your private, hidden Google Drive App Data folder (<code>drive.appdata</code>). Sync &amp; offline backup services are operational.</p>
       </div>
-      <div class="card">
+      <div class="card" id="community">
         <h2>Offline .zip Export &amp; Multilingual</h2>
         <p>Export or restore complete offline <code>.zip</code> backups anytime, with full support for English, Bengali (বাংলা), and Hindi (हिंदी).</p>
       </div>
     </section>
 
-    <footer>
-      <p>
-        Developer Contact: <a href="mailto:bikashchmajhi7@gmail.com">bikashchmajhi7@gmail.com</a> ·
-        <a href="privacy.html">Privacy Policy</a> ·
-        <a href="terms.html">Terms &amp; Conditions</a>
-      </p>
+    <footer class="site-footer" aria-label="Footer">
+      <div class="footer-row">
+        <a href="terms.html">Terms</a>
+        <a href="privacy.html">Privacy</a>
+        <button type="button" class="footer-link" data-modal-title="Security" data-modal-body="All records are stored locally on your device. Optional cloud backups are saved solely inside your private Google Drive App Data folder (drive.appdata) over HTTPS, and Data Delete Passwords use salted cryptographic hashing.">Security</button>
+        <button type="button" class="footer-link" data-modal-title="Service Status" data-modal-body="Bikash Hisab v10.06: Local database, offline .zip backup/restore, and Google Drive App Data sync are fully operational with zero server downtime dependencies.">Status</button>
+        <button type="button" class="footer-link" data-modal-title="Community &amp; Support" data-modal-body="Have feedback, translation suggestions, or feature requests for Bikash Hisab? Reach out anytime at bikashchmajhi7@gmail.com.">Community</button>
+        <button type="button" class="footer-link" data-modal-title="Documentation" data-modal-body="Track daily expenses, set monthly or custom-date budgets, log recurring bills, keep rich notes, and track self-attendance. Use Settings &gt; Backup &amp; Restore for Google Drive or offline .zip backups.">Docs</button>
+      </div>
+      <div class="footer-row">
+        <a href="mailto:bikashchmajhi7@gmail.com">Contact</a>
+        <button type="button" class="footer-link" data-modal-title="Manage Cookies" data-modal-body="Bikash Hisab uses zero advertising, analytics, or third-party tracking cookies on this site or inside the Android application.">Manage cookies</button>
+      </div>
+      <div class="footer-row">
+        <button type="button" class="footer-link" data-modal-title="Personal Information Policy" data-modal-body="Bikash Hisab never sells, rents, or shares your personal or financial information with third parties. Your data remains under your control on your device and personal Google Drive App Data folder.">Do not share my personal information</button>
+      </div>
+      <div class="footer-brand">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" fill="rgba(52,211,153,0.18)" stroke="#34d399" stroke-width="1.6"/>
+          <path d="M8.5 7.5h7M8.5 11h7M11.5 7.5c2 0 3 1.2 3 2.8 0 1.7-1.2 2.9-3.2 2.9H9l5.2 4.3" stroke="#34d399" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>&copy; 2026 Bikash Hisab</span>
+      </div>
     </footer>
   </div>
+
+  <dialog class="info-dialog" id="footerInfoDialog">
+    <h3 id="footerDialogTitle"></h3>
+    <p id="footerDialogBody"></p>
+    <button type="button" class="dialog-close" id="footerDialogClose">Close</button>
+  </dialog>
+
+  <script>
+    (function () {
+      var dialog = document.getElementById('footerInfoDialog');
+      var titleEl = document.getElementById('footerDialogTitle');
+      var bodyEl = document.getElementById('footerDialogBody');
+      var closeBtn = document.getElementById('footerDialogClose');
+      document.querySelectorAll('[data-modal-title]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          titleEl.textContent = btn.getAttribute('data-modal-title');
+          bodyEl.textContent = btn.getAttribute('data-modal-body');
+          if (typeof dialog.showModal === 'function') {
+            dialog.showModal();
+          } else {
+            alert(titleEl.textContent + '\n\n' + bodyEl.textContent);
+          }
+        });
+      });
+      closeBtn.addEventListener('click', function () { dialog.close(); });
+      dialog.addEventListener('click', function (e) {
+        if (e.target === dialog) dialog.close();
+      });
+    })();
+  </script>
 </body>
 </html>

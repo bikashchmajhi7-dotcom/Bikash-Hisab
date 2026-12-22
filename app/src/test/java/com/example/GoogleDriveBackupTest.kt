@@ -2,6 +2,9 @@ package com.example
 
 import android.content.Context
 import android.net.Uri
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.BudgetEntity
 import com.example.data.local.ExpenseEntity
@@ -15,8 +18,12 @@ import com.example.data.remote.AppStateBackupSnapshot
 import com.example.data.remote.GmailAccountUser
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.remote.GoogleDriveBackupRepository
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -139,5 +146,68 @@ class GoogleDriveBackupTest {
         assertTrue(restoreRes.isFailure)
         val statusRes = repo.fetchSyncStatus()
         assertTrue(statusRes.isFailure)
+    }
+
+    @Test
+    fun `isDeveloperConsoleOrCredentialConfigError detects 28444 and developer errors only`() {
+        val authManager = GoogleAuthManager(context)
+
+        assertTrue(
+            authManager.isDeveloperConsoleOrCredentialConfigError(
+                GetCredentialUnknownException("[28444] Developer console is not set up correctly.")
+            )
+        )
+        assertTrue(
+            authManager.isDeveloperConsoleOrCredentialConfigError(
+                GetCredentialProviderConfigurationException("Provider missing")
+            )
+        )
+        assertTrue(
+            authManager.isDeveloperConsoleOrCredentialConfigError(
+                ApiException(Status(CommonStatusCodes.DEVELOPER_ERROR, "DEVELOPER_ERROR"))
+            )
+        )
+        assertFalse(
+            authManager.isDeveloperConsoleOrCredentialConfigError(
+                GetCredentialCancellationException("User cancelled")
+            )
+        )
+        assertFalse(
+            authManager.isDeveloperConsoleOrCredentialConfigError(
+                IllegalStateException("Network timeout")
+            )
+        )
+    }
+
+    @Test
+    fun `parseUserInfoJson parses v3 and v2 Google profile payloads safely`() {
+        val authManager = GoogleAuthManager(context)
+
+        val v3User = authManager.parseUserInfoJson(
+            """
+            {
+              "sub": "1122334455",
+              "email": "user@gmail.com",
+              "name": "Bikash User",
+              "picture": "https://lh3.googleusercontent.com/a/avatar"
+            }
+            """.trimIndent()
+        )
+        assertNotNull(v3User)
+        assertEquals("1122334455", v3User?.uid)
+        assertEquals("user@gmail.com", v3User?.email)
+        assertEquals("Bikash User", v3User?.displayName)
+        assertEquals(Uri.parse("https://lh3.googleusercontent.com/a/avatar"), v3User?.photoUrl)
+
+        val v2User = authManager.parseUserInfoJson(
+            """{"id":"legacy-99","email":"legacy@gmail.com"}"""
+        )
+        assertNotNull(v2User)
+        assertEquals("legacy-99", v2User?.uid)
+        assertEquals("legacy@gmail.com", v2User?.email)
+        assertNull(v2User?.displayName)
+
+        assertNull(authManager.parseUserInfoJson("""{"sub":"123"}"""))
+        assertNull(authManager.parseUserInfoJson("not-json"))
     }
 }
