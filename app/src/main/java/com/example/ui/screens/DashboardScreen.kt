@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.DatePickerDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,8 +30,10 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
@@ -54,6 +58,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,11 +78,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ExpenseEntity
@@ -92,6 +100,7 @@ import com.example.ui.theme.Slate500
 import com.example.ui.theme.fastGlassBadge
 import com.example.ui.theme.liquidGlassButton
 import com.example.ui.theme.liquidGlassCard
+import com.example.ui.theme.liquidGlassDialog
 import com.example.ui.theme.liquidGlassDropdownBg
 import com.example.ui.theme.liquidGlassHeroCard
 import com.example.ui.theme.liquidGlassIconBox
@@ -136,7 +145,8 @@ private val DashboardPeriods = listOf(
     "last_month" to "Last Month's Expenses",
     "this_quarter" to "This Quarter's Expenses",
     "this_year" to "This Year's Expenses",
-    "all_time" to "All-Time Expenses"
+    "all_time" to "All-Time Expenses",
+    "custom" to "Custom Date"
 )
 
 private val DashShape26 = RoundedCornerShape(26.dp)
@@ -159,10 +169,13 @@ fun DashboardScreen(
     categories: List<CategoryEntity>,
     budgets: List<BudgetEntity>,
     dateRangeMode: String,
+    customStartDate: String = "",
+    customEndDate: String = "",
     currencySymbol: String,
     language: String,
     isDarkMode: Boolean = true,
     onPeriodSelected: (String) -> Unit,
+    onCustomPeriodSelected: (String, String) -> Unit = { _, _ -> },
     onOpenAddExpense: () -> Unit,
     onEditExpense: (ExpenseEntity) -> Unit,
     onDuplicateExpense: (ExpenseEntity) -> Unit,
@@ -174,10 +187,6 @@ fun DashboardScreen(
     onVerticalScrollChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val currentPeriodBadgeText = remember(dateRangeMode) {
-        DashboardPeriods.find { it.first == dateRangeMode }?.second?.uppercase() ?: "THIS MONTH'S EXPENSES"
-    }
-
     val textPrimary = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val textSecondary = if (isDarkMode) Slate400 else Color(0xFF64748B)
 
@@ -190,7 +199,22 @@ fun DashboardScreen(
     val lastMonthBounds = remember { AppFormatters.getDateBounds("last_month") }
     val thisQuarterBounds = remember { AppFormatters.getDateBounds("this_quarter") }
     val thisYearBounds = remember { AppFormatters.getDateBounds("this_year") }
-    val selectedBounds = remember(dateRangeMode) { AppFormatters.getDateBounds(dateRangeMode) }
+    val selectedBounds = remember(dateRangeMode, customStartDate, customEndDate) {
+        if (dateRangeMode == "custom") {
+            val s = customStartDate.ifBlank { thisMonthBounds.startDate }
+            val e = customEndDate.ifBlank { thisMonthBounds.endDate }
+            AppFormatters.getDateBounds("custom", s, e)
+        } else {
+            AppFormatters.getDateBounds(dateRangeMode)
+        }
+    }
+    val currentPeriodBadgeText = remember(dateRangeMode, selectedBounds) {
+        if (dateRangeMode == "custom") {
+            "${AppFormatters.formatDateDisplay(selectedBounds.startDate)} → ${AppFormatters.formatDateDisplay(selectedBounds.endDate)}"
+        } else {
+            DashboardPeriods.find { it.first == dateRangeMode }?.second?.uppercase() ?: "THIS MONTH'S EXPENSES"
+        }
+    }
 
     // Single-pass O(N) calculation of all dashboard metrics, top categories, payment stats, recent 6, and daily trend
     // Synchronous fast-path for <= 150 rows (zero frame delay); background Dispatchers.Default for larger ledgers (120Hz UI)
@@ -299,8 +323,12 @@ fun DashboardScreen(
         }
     }
 
-    val periodDaysCount = remember(dateRangeMode, earliestExpenseDate) {
-        AppFormatters.getPeriodDayCount(dateRangeMode, earliestExpenseDate)
+    val periodDaysCount = remember(dateRangeMode, earliestExpenseDate, selectedBounds) {
+        if (dateRangeMode == "custom") {
+            ((AppFormatters.daysBetweenIsoDates(selectedBounds.startDate, selectedBounds.endDate) ?: 0) + 1).coerceAtLeast(1)
+        } else {
+            AppFormatters.getPeriodDayCount(dateRangeMode, earliestExpenseDate)
+        }
     }
     val dailyAverage = remember(periodTotal, periodDaysCount) {
         if (periodTotal <= 0.0) 0.0 else (periodTotal / periodDaysCount.toDouble()).coerceAtLeast(0.0)
@@ -329,12 +357,38 @@ fun DashboardScreen(
     )
 
     // Budget
-    val monthlyBudget = remember(budgets) { budgets.find { it.budgetType == "monthly" } }
-    val monthlyBudgetAmount = monthlyBudget?.amount ?: 0.0
-    val budgetPercent = if (monthlyBudgetAmount > 0.0) ((thisMonthTotal / monthlyBudgetAmount) * 100).toInt() else 0
-    val budgetRemaining = (monthlyBudgetAmount - thisMonthTotal).coerceAtLeast(0.0)
+    val activeDashboardBudget = remember(budgets) {
+        budgets.find { it.budgetType == "monthly" } ?: budgets.firstOrNull()
+    }
+    val isCustomBudgetPeriod = remember(activeDashboardBudget, thisMonthBounds) {
+        activeDashboardBudget != null &&
+            activeDashboardBudget.periodStart.isNotBlank() &&
+            activeDashboardBudget.periodEnd.isNotBlank() &&
+            (activeDashboardBudget.periodStart != thisMonthBounds.startDate ||
+                activeDashboardBudget.periodEnd != thisMonthBounds.endDate)
+    }
+    val dashboardBudgetSpent = remember(activeDashboardBudget, isCustomBudgetPeriod, expenses, thisMonthTotal) {
+        if (activeDashboardBudget == null) {
+            thisMonthTotal
+        } else if (activeDashboardBudget.budgetType == "monthly" && !isCustomBudgetPeriod) {
+            thisMonthTotal
+        } else {
+            val hasPeriod = activeDashboardBudget.periodStart.isNotBlank() && activeDashboardBudget.periodEnd.isNotBlank()
+            expenses.sumOf { exp ->
+                val inRange = !hasPeriod || (exp.expenseDate >= activeDashboardBudget.periodStart && exp.expenseDate <= activeDashboardBudget.periodEnd)
+                val matchesType = activeDashboardBudget.budgetType == "monthly" || exp.categoryId == activeDashboardBudget.categoryId
+                if (inRange && matchesType) exp.amount else 0.0
+            }
+        }
+    }
+    val monthlyBudgetAmount = activeDashboardBudget?.amount ?: 0.0
+    val budgetPercent = if (monthlyBudgetAmount > 0.0) ((dashboardBudgetSpent / monthlyBudgetAmount) * 100).toInt() else 0
+    val budgetRemaining = (monthlyBudgetAmount - dashboardBudgetSpent).coerceAtLeast(0.0)
     val formattedMonthlyBudgetAmount = remember(monthlyBudgetAmount, currencySymbol) {
         AppFormatters.formatAmount(monthlyBudgetAmount, currencySymbol, showDecimals = false)
+    }
+    val formattedDashboardBudgetSpent = remember(dashboardBudgetSpent, currencySymbol) {
+        AppFormatters.formatAmount(dashboardBudgetSpent, currencySymbol, showDecimals = false)
     }
     val formattedBudgetRemaining = remember(budgetRemaining, currencySymbol) {
         AppFormatters.formatAmount(budgetRemaining, currencySymbol, showDecimals = false)
@@ -401,6 +455,9 @@ fun DashboardScreen(
         DashboardHeroCard(
             currentPeriodBadgeText = currentPeriodBadgeText,
             dateRangeMode = dateRangeMode,
+            customStartDate = selectedBounds.startDate,
+            customEndDate = selectedBounds.endDate,
+            periodDaysCount = periodDaysCount,
             formattedPeriodTotal = dashboardMetrics.formattedPeriodTotal,
             monthDeltaPercent = monthDeltaPercent,
             formattedLastMonthTotal = dashboardMetrics.formattedLastMonthTotal,
@@ -409,6 +466,7 @@ fun DashboardScreen(
             textPrimary = textPrimary,
             textSecondary = textSecondary,
             onPeriodSelected = onPeriodSelected,
+            onCustomPeriodSelected = onCustomPeriodSelected,
             onOpenSelfAttendance = onOpenSelfAttendance,
             onOpenNotes = onOpenNotes,
             onOpenAddExpense = onOpenAddExpense,
@@ -501,12 +559,40 @@ fun DashboardScreen(
                 isDarkMode = isDarkMode
             )
 
-            // 4. Monthly Budget Status Card
+            // 4. Budget Status Card (Monthly or Custom Date)
+            val dashboardBudgetCategoryName = activeDashboardBudget?.categoryId?.let { cid ->
+                val cat = categoryMap[cid]
+                if (language == "bn") (cat?.nameBn ?: cat?.name) else cat?.name
+            }
+            val dashboardBudgetTitle = when {
+                activeDashboardBudget == null -> AppStrings.pick(language, "Monthly Budget Status", "মাসিক বাজেট অবস্থা", "मासिक बजट स्थिति")
+                activeDashboardBudget.budgetType == "monthly" && isCustomBudgetPeriod -> AppStrings.pick(language, "Custom Budget Status", "কাস্টম বাজেট অবস্থা", "कस्टम बजट स्थिति")
+                activeDashboardBudget.budgetType == "monthly" -> AppStrings.pick(language, "Monthly Budget Status", "মাসিক বাজেট অবস্থা", "मासिक बजट स्थिति")
+                isCustomBudgetPeriod -> "${dashboardBudgetCategoryName ?: AppStrings.pick(language, "Category", "ক্যাটাগরি", "श्रेणी")} (${AppStrings.pick(language, "Custom", "কাস্টম", "कस्टम")})"
+                else -> "${dashboardBudgetCategoryName ?: AppStrings.pick(language, "Category", "ক্যাটাগরি", "श्रेणी")} ${AppStrings.pick(language, "Budget", "বাজেট", "बजट")}"
+            }
+            val dashboardBudgetSubtitle = if (activeDashboardBudget != null && isCustomBudgetPeriod) {
+                val rangeStr = "${AppFormatters.formatDateDisplay(activeDashboardBudget.periodStart)} → ${AppFormatters.formatDateDisplay(activeDashboardBudget.periodEnd)}"
+                val rawDaysLeft = AppFormatters.daysBetweenIsoDates(todayBounds.startDate, activeDashboardBudget.periodEnd)
+                when {
+                    rawDaysLeft != null && rawDaysLeft < 0 -> AppStrings.pick(language, "$rangeStr (Ended)", "$rangeStr (সময় শেষ)", "$rangeStr (समाप्त)")
+                    rawDaysLeft != null -> {
+                        val d = rawDaysLeft.coerceAtLeast(1)
+                        AppStrings.pick(language, "$rangeStr ($d days left)", "$rangeStr ($d দিন বাকি)", "$rangeStr ($d दिन शेष)")
+                    }
+                    else -> rangeStr
+                }
+            } else {
+                AppStrings.pick(language, "$currentMonthName Spending Limit", "$currentMonthName খরচের সীমা", "$currentMonthName खर्च सीमा")
+            }
+
             DashboardBudgetCard(
-                currentMonthName = currentMonthName,
+                title = dashboardBudgetTitle,
+                subtitle = dashboardBudgetSubtitle,
+                isCustomPeriod = isCustomBudgetPeriod,
                 monthlyBudgetAmount = monthlyBudgetAmount,
                 formattedMonthlyBudgetAmount = formattedMonthlyBudgetAmount,
-                formattedThisMonthTotal = dashboardMetrics.formattedThisMonthTotal,
+                formattedTotalSpent = formattedDashboardBudgetSpent,
                 budgetPercent = budgetPercent,
                 formattedBudgetRemaining = formattedBudgetRemaining,
                 isDarkMode = isDarkMode,
@@ -569,6 +655,9 @@ fun DashboardScreen(
 private fun DashboardHeroCard(
     currentPeriodBadgeText: String,
     dateRangeMode: String,
+    customStartDate: String,
+    customEndDate: String,
+    periodDaysCount: Int,
     formattedPeriodTotal: String,
     monthDeltaPercent: Int,
     formattedLastMonthTotal: String,
@@ -577,6 +666,7 @@ private fun DashboardHeroCard(
     textPrimary: Color,
     textSecondary: Color,
     onPeriodSelected: (String) -> Unit,
+    onCustomPeriodSelected: (String, String) -> Unit,
     onOpenSelfAttendance: () -> Unit,
     onOpenNotes: () -> Unit,
     onOpenAddExpense: () -> Unit,
@@ -600,9 +690,14 @@ private fun DashboardHeroCard(
                     PeriodSelectorPill(
                         currentPeriodBadgeText = currentPeriodBadgeText,
                         dateRangeMode = dateRangeMode,
+                        customStartDate = customStartDate,
+                        customEndDate = customEndDate,
+                        language = language,
                         isDarkMode = isDarkMode,
                         textPrimary = textPrimary,
-                        onPeriodSelected = onPeriodSelected
+                        textSecondary = textSecondary,
+                        onPeriodSelected = onPeriodSelected,
+                        onCustomPeriodSelected = onCustomPeriodSelected
                     )
 
                     Spacer(modifier = Modifier.height(18.dp))
@@ -714,7 +809,16 @@ private fun DashboardHeroCard(
                     )
                 }
                 Text(
-                    text = "vs Last Month ($formattedLastMonthTotal)",
+                    text = if (dateRangeMode == "custom") {
+                        AppStrings.pick(
+                            language,
+                            "$periodDaysCount days · Custom period",
+                            "$periodDaysCount দিন · কাস্টম সময়কাল",
+                            "$periodDaysCount दिन · कस्टम अवधि"
+                        )
+                    } else {
+                        "vs Last Month ($formattedLastMonthTotal)"
+                    },
                     fontSize = 12.sp,
                     color = textSecondary,
                     maxLines = 1,
@@ -843,10 +947,12 @@ private fun DashboardSummaryMetricRow(
 
 @Composable
 private fun DashboardBudgetCard(
-    currentMonthName: String,
+    title: String,
+    subtitle: String,
+    isCustomPeriod: Boolean,
     monthlyBudgetAmount: Double,
     formattedMonthlyBudgetAmount: String,
-    formattedThisMonthTotal: String,
+    formattedTotalSpent: String,
     budgetPercent: Int,
     formattedBudgetRemaining: String,
     isDarkMode: Boolean,
@@ -870,7 +976,8 @@ private fun DashboardBudgetCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 Box(
                     modifier = Modifier
@@ -879,23 +986,27 @@ private fun DashboardBudgetCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.AccountBalanceWallet,
+                        imageVector = if (isCustomPeriod) Icons.Default.CalendarMonth else Icons.Default.AccountBalanceWallet,
                         contentDescription = null,
                         tint = if (isDarkMode) MintPrimary else Color(0xFF047857),
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = AppStrings.pick(language, "Monthly Budget Status", "মাসিক বাজেট অবস্থা", "मासिक बजट स्थिति"),
+                        text = title,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = textPrimary
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = AppStrings.pick(language, "$currentMonthName Spending Limit", "$currentMonthName খরচের সীমা", "$currentMonthName खर्च सीमा"),
+                        text = subtitle,
                         fontSize = 11.sp,
-                        color = textSecondary
+                        color = textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -977,7 +1088,7 @@ private fun DashboardBudgetCard(
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = formattedThisMonthTotal,
+                        text = formattedTotalSpent,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (budgetPercent > 90) RoseExpense else if (isDarkMode) MintPrimary else Color(0xFF047857)
@@ -1070,7 +1181,11 @@ private fun DashboardBudgetCard(
             Text(
                 text = when {
                     monthlyBudgetAmount <= 0.0 -> AppStrings.pick(language, "○ No budget limit set", "○ বাজেট সেট করা হয়নি", "○ बजट सेट नहीं है")
-                    budgetPercent <= 80 -> AppStrings.pick(language, "● On track for the month", "● নিয়ন্ত্রণের মধ্যে আছে", "● नियंत्रण में है")
+                    budgetPercent <= 80 -> if (isCustomPeriod) {
+                        AppStrings.pick(language, "● On track for custom period", "● কাস্টম সময়সীমায় নিয়ন্ত্রণে", "● कस्टम अवधि में नियंत्रण में")
+                    } else {
+                        AppStrings.pick(language, "● On track for the month", "● নিয়ন্ত্রণের মধ্যে আছে", "● नियंत्रण में है")
+                    }
                     budgetPercent <= 100 -> AppStrings.pick(language, "▲ Approaching limit", "▲ সীমার কাছাকাছি", "▲ सीमा के करीब")
                     else -> AppStrings.pick(language, "⚠ Limit exceeded", "⚠ সীমা অতিক্রম করেছে", "⚠ सीमा पार हो गई")
                 },
@@ -1536,11 +1651,17 @@ private fun RecentExpenseRow(
 private fun PeriodSelectorPill(
     currentPeriodBadgeText: String,
     dateRangeMode: String,
+    customStartDate: String,
+    customEndDate: String,
+    language: String,
     isDarkMode: Boolean,
     textPrimary: Color,
-    onPeriodSelected: (String) -> Unit
+    textSecondary: Color,
+    onPeriodSelected: (String) -> Unit,
+    onCustomPeriodSelected: (String, String) -> Unit
 ) {
     var periodMenuExpanded by remember { mutableStateOf(false) }
+    var showCustomPickerDialog by remember { mutableStateOf(false) }
 
     Box {
         Row(
@@ -1588,10 +1709,13 @@ private fun PeriodSelectorPill(
                 shape = DashShape16
             ) {
                 DashboardPeriods.forEach { (key, label) ->
+                    val displayLabel = if (key == "custom") {
+                        AppStrings.pick(language, "Custom Date", "কাস্টম তারিখ", "कस्टम तिथि")
+                    } else label
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = label,
+                                text = displayLabel,
                                 fontWeight = if (key == dateRangeMode) FontWeight.Bold else FontWeight.Normal,
                                 color = if (key == dateRangeMode) {
                                     if (isDarkMode) MintPrimary else Color(0xFF047857)
@@ -1599,10 +1723,178 @@ private fun PeriodSelectorPill(
                             )
                         },
                         onClick = {
-                            onPeriodSelected(key)
                             periodMenuExpanded = false
+                            if (key == "custom") {
+                                showCustomPickerDialog = true
+                            } else {
+                                onPeriodSelected(key)
+                            }
                         }
                     )
+                }
+            }
+        }
+    }
+
+    if (showCustomPickerDialog) {
+        val context = LocalContext.current
+        val monthBounds = remember { AppFormatters.getDateBounds("this_month") }
+        var draftStart by remember(customStartDate) {
+            mutableStateOf(customStartDate.ifBlank { monthBounds.startDate })
+        }
+        var draftEnd by remember(customEndDate) {
+            mutableStateOf(customEndDate.ifBlank { monthBounds.endDate })
+        }
+        val accentColor = if (isDarkMode) MintPrimary else Color(0xFF047857)
+        val openPicker: (String, (String) -> Unit) -> Unit = remember(context) {
+            { currentIso, onPicked ->
+                val packed = AppFormatters.parseIsoYmdPacked(currentIso)
+                    .takeIf { it != 0 }
+                    ?: AppFormatters.parseIsoYmdPacked(AppFormatters.getTodayDate())
+                DatePickerDialog(
+                    context,
+                    { _, year, month0, day ->
+                        onPicked(AppFormatters.formatIsoYmd(year, month0 + 1, day))
+                    },
+                    AppFormatters.packedYear(packed),
+                    (AppFormatters.packedMonth(packed) - 1).coerceIn(0, 11),
+                    AppFormatters.packedDay(packed).coerceIn(1, 31)
+                ).show()
+            }
+        }
+
+        Dialog(
+            onDismissRequest = { showCustomPickerDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth(0.9f)
+                    .liquidGlassDialog(isDarkMode, DashShape26, MintPrimary)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = AppStrings.pick(language, "Select Custom Date", "কাস্টম তারিখ নির্বাচন", "कस्टम तिथि चुनें"),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(32.dp)
+                            .liquidGlassPill(isDarkMode, RoundedCornerShape(16.dp))
+                            .clickable { showCustomPickerDialog = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    listOf(
+                        Triple(
+                            AppStrings.pick(language, "From", "শুরু", "से"),
+                            draftStart,
+                            true
+                        ),
+                        Triple(
+                            AppStrings.pick(language, "To", "শেষ", "तक"),
+                            draftEnd,
+                            false
+                        )
+                    ).forEach { (lbl, dateVal, isStart) ->
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 52.dp)
+                                .minimumInteractiveComponentSize()
+                                .liquidGlassPill(isDarkMode, DashShape14)
+                                .clickable {
+                                    openPicker(dateVal) { picked ->
+                                        if (isStart) {
+                                            draftStart = picked
+                                            if (picked > draftEnd) draftEnd = picked
+                                        } else {
+                                            draftEnd = picked
+                                            if (picked < draftStart) draftStart = picked
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(lbl, fontSize = 10.5.sp, color = textSecondary, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    AppFormatters.formatIsoYmdToDdMmYyyy(dateVal),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = lbl,
+                                tint = accentColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .liquidGlassPill(isDarkMode, DashShape14)
+                            .clickable { showCustomPickerDialog = false }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(AppStrings.t("cancel", language), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textSecondary)
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .liquidGlassButton(isDarkMode, DashShape14, MintPrimary)
+                            .clickable {
+                                val s = minOf(draftStart, draftEnd)
+                                val e = maxOf(draftStart, draftEnd)
+                                onCustomPeriodSelected(s, e)
+                                showCustomPickerDialog = false
+                            }
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = AppStrings.pick(language, "Apply", "প্রয়োগ করুন", "लागू करें"),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF062322)
+                        )
+                    }
                 }
             }
         }
@@ -2169,74 +2461,127 @@ private fun computeDashboardMetrics(
     }
 
     val todayIso = todayBounds.startDate
-    val rawTrendPair: Pair<List<DailyTrendItem>, String> = if (dateRangeMode == "this_week") {
-        val startPacked = AppFormatters.parseIsoYmdPacked(thisWeekBounds.startDate)
-        var y = if (startPacked != 0) AppFormatters.packedYear(startPacked) else 2026
-        var m = if (startPacked != 0) AppFormatters.packedMonth(startPacked) else 1
-        var d = if (startPacked != 0) AppFormatters.packedDay(startPacked) else 1
-        var maxInCurMonth = AppFormatters.daysInMonth(y, m)
-        var dow = AppFormatters.dayOfWeekSun0(y, m, d)
-        val list = ArrayList<DailyTrendItem>(7)
-        for (offset in 0 until 7) {
-            if (offset > 0) {
-                d += 1
-                if (d > maxInCurMonth) {
-                    d = 1
-                    m += 1
-                    if (m > 12) {
-                        m = 1
-                        y += 1
+    val rawTrendPair: Pair<List<DailyTrendItem>, String> = when (dateRangeMode) {
+        "this_week" -> {
+            val startPacked = AppFormatters.parseIsoYmdPacked(thisWeekBounds.startDate)
+            var y = if (startPacked != 0) AppFormatters.packedYear(startPacked) else 2026
+            var m = if (startPacked != 0) AppFormatters.packedMonth(startPacked) else 1
+            var d = if (startPacked != 0) AppFormatters.packedDay(startPacked) else 1
+            var maxInCurMonth = AppFormatters.daysInMonth(y, m)
+            var dow = AppFormatters.dayOfWeekSun0(y, m, d)
+            val list = ArrayList<DailyTrendItem>(7)
+            for (offset in 0 until 7) {
+                if (offset > 0) {
+                    d += 1
+                    if (d > maxInCurMonth) {
+                        d = 1
+                        m += 1
+                        if (m > 12) {
+                            m = 1
+                            y += 1
+                        }
+                        maxInCurMonth = AppFormatters.daysInMonth(y, m)
                     }
-                    maxInCurMonth = AppFormatters.daysInMonth(y, m)
+                    dow = (dow + 1) % 7
                 }
-                dow = (dow + 1) % 7
+                val iso = AppFormatters.formatIsoYmd(y, m, d)
+                val dayNum = d.toString()
+                val monShort = AppFormatters.formatMonthShortName(m)
+                val weekday = AppFormatters.formatWeekdayShortSun0(dow)
+                val amt = amountByDate[iso] ?: 0.0
+                list.add(
+                    DailyTrendItem(
+                        isoDate = iso,
+                        dayNumber = dayNum,
+                        dateLabel = "$dayNum $monShort",
+                        weekdayShort = weekday,
+                        weekdayInitial = weekday.take(1),
+                        amount = amt,
+                        isToday = iso == todayIso
+                    )
+                )
             }
-            val iso = AppFormatters.formatIsoYmd(y, m, d)
-            val dayNum = d.toString()
-            val monShort = AppFormatters.formatMonthShortName(m)
-            val weekday = AppFormatters.formatWeekdayShortSun0(dow)
-            val amt = amountByDate[iso] ?: 0.0
-            list.add(
-                DailyTrendItem(
-                    isoDate = iso,
-                    dayNumber = dayNum,
-                    dateLabel = "$dayNum $monShort",
-                    weekdayShort = weekday,
-                    weekdayInitial = weekday.take(1),
-                    amount = amt,
-                    isToday = iso == todayIso
-                )
-            )
+            list to "Every day of this week"
         }
-        list to "Every day of this week"
-    } else {
-        val targetBounds = if (dateRangeMode == "last_month") lastMonthBounds else thisMonthBounds
-        val packed = AppFormatters.parseIsoYmdPacked(targetBounds.startDate)
-        val year = if (packed != 0) AppFormatters.packedYear(packed) else 2026
-        val month1Based = if (packed != 0) AppFormatters.packedMonth(packed) else 1
-        val daysInMonth = AppFormatters.daysInMonth(year, month1Based)
-        val monthShort = AppFormatters.formatMonthShortName(month1Based)
-        val monthTitle = "${AppFormatters.formatMonthFullName(month1Based)} $year"
-        val list = ArrayList<DailyTrendItem>(daysInMonth)
-        var dow = AppFormatters.dayOfWeekSun0(year, month1Based, 1)
-        for (dayInt in 1..daysInMonth) {
-            if (dayInt > 1) dow = (dow + 1) % 7
-            val iso = AppFormatters.formatIsoYmd(year, month1Based, dayInt)
-            val weekday = AppFormatters.formatWeekdayShortSun0(dow)
-            val amt = amountByDate[iso] ?: 0.0
-            list.add(
-                DailyTrendItem(
-                    isoDate = iso,
-                    dayNumber = dayInt.toString(),
-                    dateLabel = "$dayInt $monthShort",
-                    weekdayShort = weekday,
-                    weekdayInitial = weekday.take(1),
-                    amount = amt,
-                    isToday = iso == todayIso
+        "custom" -> {
+            val totalSpan = ((AppFormatters.daysBetweenIsoDates(selectedBounds.startDate, selectedBounds.endDate) ?: 0) + 1)
+                .coerceAtLeast(1)
+            val clampedDays = totalSpan.coerceAtMost(62)
+            val effectiveStart = if (totalSpan > clampedDays) {
+                AppFormatters.minusDaysIso(selectedBounds.endDate, clampedDays - 1)
+            } else {
+                selectedBounds.startDate
+            }
+            val startPacked = AppFormatters.parseIsoYmdPacked(effectiveStart)
+            var y = if (startPacked != 0) AppFormatters.packedYear(startPacked) else 2026
+            var m = if (startPacked != 0) AppFormatters.packedMonth(startPacked) else 1
+            var d = if (startPacked != 0) AppFormatters.packedDay(startPacked) else 1
+            var maxInCurMonth = AppFormatters.daysInMonth(y, m)
+            var dow = AppFormatters.dayOfWeekSun0(y, m, d)
+            val list = ArrayList<DailyTrendItem>(clampedDays)
+            for (offset in 0 until clampedDays) {
+                if (offset > 0) {
+                    d += 1
+                    if (d > maxInCurMonth) {
+                        d = 1
+                        m += 1
+                        if (m > 12) {
+                            m = 1
+                            y += 1
+                        }
+                        maxInCurMonth = AppFormatters.daysInMonth(y, m)
+                    }
+                    dow = (dow + 1) % 7
+                }
+                val iso = AppFormatters.formatIsoYmd(y, m, d)
+                val dayNum = d.toString()
+                val monShort = AppFormatters.formatMonthShortName(m)
+                val weekday = AppFormatters.formatWeekdayShortSun0(dow)
+                val amt = amountByDate[iso] ?: 0.0
+                list.add(
+                    DailyTrendItem(
+                        isoDate = iso,
+                        dayNumber = dayNum,
+                        dateLabel = "$dayNum $monShort",
+                        weekdayShort = weekday,
+                        weekdayInitial = weekday.take(1),
+                        amount = amt,
+                        isToday = iso == todayIso
+                    )
                 )
-            )
+            }
+            val subtitleStr = "${AppFormatters.formatDateDisplay(selectedBounds.startDate)} → ${AppFormatters.formatDateDisplay(selectedBounds.endDate)}"
+            list to subtitleStr
         }
-        list to "Every day of $monthTitle"
+        else -> {
+            val targetBounds = if (dateRangeMode == "last_month") lastMonthBounds else thisMonthBounds
+            val packed = AppFormatters.parseIsoYmdPacked(targetBounds.startDate)
+            val year = if (packed != 0) AppFormatters.packedYear(packed) else 2026
+            val month1Based = if (packed != 0) AppFormatters.packedMonth(packed) else 1
+            val daysInMonth = AppFormatters.daysInMonth(year, month1Based)
+            val monthShort = AppFormatters.formatMonthShortName(month1Based)
+            val monthTitle = "${AppFormatters.formatMonthFullName(month1Based)} $year"
+            val list = ArrayList<DailyTrendItem>(daysInMonth)
+            var dow = AppFormatters.dayOfWeekSun0(year, month1Based, 1)
+            for (dayInt in 1..daysInMonth) {
+                if (dayInt > 1) dow = (dow + 1) % 7
+                val iso = AppFormatters.formatIsoYmd(year, month1Based, dayInt)
+                val weekday = AppFormatters.formatWeekdayShortSun0(dow)
+                val amt = amountByDate[iso] ?: 0.0
+                list.add(
+                    DailyTrendItem(
+                        isoDate = iso,
+                        dayNumber = dayInt.toString(),
+                        dateLabel = "$dayInt $monthShort",
+                        weekdayShort = weekday,
+                        weekdayInitial = weekday.take(1),
+                        amount = amt,
+                        isToday = iso == todayIso
+                    )
+                )
+            }
+            list to "Every day of $monthTitle"
+        }
     }
 
     val maxTrend = rawTrendPair.first.maxOfOrNull { it.amount } ?: 0.0

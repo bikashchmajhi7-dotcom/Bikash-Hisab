@@ -70,8 +70,8 @@ class ExampleRobolectricTest {
         assertFalse(AppFormatters.isWeekendIsoDate("2026-10-20"))
         assertEquals("2026-02-28", AppFormatters.minusDaysIso("2026-03-01", 1))
         assertEquals("2024-02-29", AppFormatters.minusDaysIso("2024-03-01", 1))
-        assertEquals("03 May 2026", AppFormatters.formatDateDisplay("2026-05-03"))
-        assertEquals("03 May", AppFormatters.formatDateShort("2026-05-03"))
+        assertEquals("03/05/2026", AppFormatters.formatDateDisplay("2026-05-03"))
+        assertEquals("03/05", AppFormatters.formatDateShort("2026-05-03"))
         assertEquals("01:05 PM", AppFormatters.formatTime12h("13:05"))
         assertEquals("12:15 AM", AppFormatters.formatTime12h("00:15"))
         assertEquals("₹ 1,250", AppFormatters.formatAmount(1250.0, "₹"))
@@ -625,6 +625,27 @@ class ExampleRobolectricTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun `ReminderRescheduleReceiver schedules daily alarm on boot when enabled and skips when disabled`() {
+        val prefs = com.example.data.preferences.UserPreferences(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        val shadowAlarmManager = org.robolectric.Shadows.shadowOf(alarmManager)
+        val receiver = com.example.util.ReminderRescheduleReceiver()
+
+        com.example.util.NotificationHelper.cancelDailyReminder(context)
+        prefs.updateDailyReminder(enabled = false)
+        receiver.onReceive(context, android.content.Intent(android.content.Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertTrue(shadowAlarmManager.scheduledAlarms.isEmpty())
+
+        prefs.updateNotificationsEnabled(true)
+        prefs.updateDailyReminder(enabled = true, hour = 20, minute = 30)
+        receiver.onReceive(context, android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED))
+        assertTrue(shadowAlarmManager.scheduledAlarms.isNotEmpty())
+
+        com.example.util.NotificationHelper.cancelDailyReminder(context)
+        prefs.updateDailyReminder(enabled = false)
     }
 }
 

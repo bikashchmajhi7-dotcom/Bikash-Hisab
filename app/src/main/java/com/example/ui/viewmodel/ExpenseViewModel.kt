@@ -269,12 +269,10 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     var showRecurringDialog = MutableStateFlow(false)
 
     var showDeleteConfirm = MutableStateFlow<ExpenseEntity?>(null)
-    var showInstallDialog = MutableStateFlow(false)
     var showNotificationsDialog = MutableStateFlow(false)
     var previewPhotoPath = MutableStateFlow<String?>(null)
     var showAiFriendDialog = MutableStateFlow(false)
     var isAiFriendMinimized = MutableStateFlow(false)
-    var showSelfAttendanceDialog = MutableStateFlow(false)
     var showRecentlyDeletedDialog = MutableStateFlow(false)
     var showAnalyticsWindow = MutableStateFlow(false)
     var showBudgetsWindow = MutableStateFlow(false)
@@ -345,6 +343,19 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
                 fmtJob.await()
                 dbJob.await()
                 ensureIndianBaseCurrency()
+                val startupBudgets = repository.allBudgets.first()
+                val startupBudget = startupBudgets.find { it.budgetType == "monthly" } ?: startupBudgets.firstOrNull()
+                if (startupBudget != null &&
+                    startupBudget.periodStart.isNotBlank() &&
+                    startupBudget.periodEnd.isNotBlank()
+                ) {
+                    val monthBounds = AppFormatters.getDateBounds("this_month")
+                    if (startupBudget.periodStart != monthBounds.startDate || startupBudget.periodEnd != monthBounds.endDate) {
+                        _dateRangeMode.value = "custom"
+                        _customStartDate.value = minOf(startupBudget.periodStart, startupBudget.periodEnd)
+                        _customEndDate.value = maxOf(startupBudget.periodStart, startupBudget.periodEnd)
+                    }
+                }
                 notifJob.await()
                 processDueRecurringBillsAndNotify()
                 if (trashResult.expiredItems.isNotEmpty()) {
@@ -789,6 +800,18 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 repository.insertBudget(b)
             }
+            val currentBudgets = repository.allBudgets.first()
+            val hasOverallBudget = currentBudgets.any { it.budgetType == "monthly" }
+            if (budgetType == "monthly" || !hasOverallBudget) {
+                val monthBounds = AppFormatters.getDateBounds("this_month")
+                val isCustomPeriod = periodStart.isNotBlank() && periodEnd.isNotBlank() &&
+                    (periodStart != monthBounds.startDate || periodEnd != monthBounds.endDate)
+                if (isCustomPeriod) {
+                    setDateRange("custom", minOf(periodStart, periodEnd), maxOf(periodStart, periodEnd))
+                } else if (_dateRangeMode.value == "custom") {
+                    setDateRange("this_month")
+                }
+            }
             checkBudgetThresholdsAndNotify()
             scheduleAutoBackup()
         }
@@ -1095,13 +1118,6 @@ class ExpenseViewModel(application: Application) : AndroidViewModel(application)
     fun setAppHeaderTitle(newTitle: String) {
         userPreferences.updateAppHeaderTitle(newTitle)
         scheduleAutoBackup()
-    }
-
-    fun resetDemoData() {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.resetToDemoData()
-            scheduleAutoBackup()
-        }
     }
 
     fun setDataWipePassword(password: String): Boolean {

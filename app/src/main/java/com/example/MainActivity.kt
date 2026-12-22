@@ -68,7 +68,6 @@ import com.example.ui.components.AppBottomNav
 import com.example.ui.components.AppHeader
 import com.example.ui.components.BudgetsFloatingWindow
 import com.example.ui.components.DeleteConfirmDialog
-import com.example.ui.components.InstallGuideDialog
 import com.example.ui.components.NotesScreen
 import com.example.ui.components.NotificationsDialog
 import com.example.ui.components.PhotoPreviewDialog
@@ -627,9 +626,14 @@ private fun MainTabContentHost(
             val categories by viewModel.allCategories.collectAsStateWithLifecycle()
             val budgets by viewModel.allBudgets.collectAsStateWithLifecycle()
             val dateRangeMode by viewModel.dateRangeMode.collectAsStateWithLifecycle()
+            val customStartDate by viewModel.customStartDate.collectAsStateWithLifecycle()
+            val customEndDate by viewModel.customEndDate.collectAsStateWithLifecycle()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
 
             val onPeriodSelected = remember(viewModel) { { period: String -> viewModel.setDateRange(period) } }
+            val onCustomPeriodSelected = remember(viewModel) {
+                { start: String, end: String -> viewModel.setDateRange("custom", start, end) }
+            }
             val onOpenAddExpense = remember(viewModel) {
                 {
                     viewModel.editingExpense.value = null
@@ -658,10 +662,13 @@ private fun MainTabContentHost(
                 categories = categories,
                 budgets = budgets,
                 dateRangeMode = dateRangeMode,
+                customStartDate = customStartDate,
+                customEndDate = customEndDate,
                 currencySymbol = settings.currencySymbol,
                 language = settings.language,
                 isDarkMode = isDark,
                 onPeriodSelected = onPeriodSelected,
+                onCustomPeriodSelected = onCustomPeriodSelected,
                 onOpenAddExpense = onOpenAddExpense,
                 onEditExpense = onEditExpense,
                 onDuplicateExpense = onDuplicateExpense,
@@ -836,11 +843,6 @@ private fun MainTabContentHost(
             val authUser by viewModel.authUser.collectAsStateWithLifecycle()
             val authUiState by viewModel.authUiState.collectAsStateWithLifecycle()
             val localBackupUiState by viewModel.localBackupUiState.collectAsStateWithLifecycle()
-            val aiFriendUiState by viewModel.aiFriendUiState.collectAsStateWithLifecycle()
-            val isAiSpeaking by viewModel.isAiSpeaking.collectAsStateWithLifecycle()
-            val isAiSynthesizing by viewModel.isAiSynthesizing.collectAsStateWithLifecycle()
-            val activeVoiceEngineLabel by viewModel.activeVoiceEngineLabel.collectAsStateWithLifecycle()
-            val aiVoiceError by viewModel.aiVoiceError.collectAsStateWithLifecycle()
             val recentlyDeletedItems by viewModel.recentlyDeletedItems.collectAsStateWithLifecycle()
 
             val onBackupToCloud = remember(viewModel) { { viewModel.backupToCloud() } }
@@ -854,8 +856,6 @@ private fun MainTabContentHost(
             val onSelectSystemTheme = remember(viewModel) { { viewModel.setSystemTheme() } }
             val onLanguageChange = remember(viewModel) { { lang: String -> viewModel.setLanguage(lang) } }
             val onNavigateToTab = remember(viewModel) { { nextTab: String -> viewModel.setTab(nextTab) } }
-            val onOpenInstallGuide = remember(viewModel) { { viewModel.showInstallDialog.value = true } }
-            val onResetDemoData = remember(viewModel) { { viewModel.resetDemoData() } }
             val onSetWipePassword = remember(viewModel) { { password: String -> viewModel.setDataWipePassword(password) } }
             val onChangeWipePassword = remember(viewModel) {
                 { oldPassword: String, newPassword: String -> viewModel.changeDataWipePassword(oldPassword, newPassword) }
@@ -863,18 +863,6 @@ private fun MainTabContentHost(
             val onWipeAllDataWithPassword = remember(viewModel) {
                 { password: String -> viewModel.wipeAllDataWithPassword(password) }
             }
-            val onNotificationsEnabledChange = remember(viewModel) { { enabled: Boolean -> viewModel.setNotificationsEnabled(enabled) } }
-            val onBudgetAlertsEnabledChange = remember(viewModel) { { enabled: Boolean -> viewModel.setBudgetAlertsEnabled(enabled) } }
-            val onDailyReminderChange = remember(viewModel) {
-                { enabled: Boolean, hour: Int, minute: Int -> viewModel.setDailyReminder(enabled, hour, minute) }
-            }
-            val onSendTestNotification = remember(viewModel) { { viewModel.sendTestNotification() } }
-            val onOpenNotificationsCenter = remember(viewModel) { { viewModel.showNotificationsDialog.value = true } }
-            val onVoiceFeedbackEnabledChange = remember(viewModel) { { enabled: Boolean -> viewModel.setVoiceFeedbackEnabled(enabled) } }
-            val onSelectAiVoice = remember(viewModel) { { voice: String -> viewModel.setAiVoiceName(voice) } }
-            val onPreviewAiVoice = remember(viewModel) { { voice: String -> viewModel.previewAiVoice(voice) } }
-            val onStopAiVoice = remember(viewModel) { { viewModel.stopAiVoice() } }
-            val onClearAiMemory = remember(viewModel) { { viewModel.clearAiMemory() } }
             val onOpenRecentlyDeleted = remember(viewModel) { { viewModel.showRecentlyDeletedDialog.value = true } }
 
             SettingsScreen(
@@ -897,34 +885,10 @@ private fun MainTabContentHost(
                 onSelectSystemTheme = onSelectSystemTheme,
                 onLanguageChange = onLanguageChange,
                 onNavigateToTab = onNavigateToTab,
-                onOpenInstallGuide = onOpenInstallGuide,
-                onResetDemoData = onResetDemoData,
                 hasWipePassword = settings.hasWipePassword,
                 onSetWipePassword = onSetWipePassword,
                 onChangeWipePassword = onChangeWipePassword,
                 onWipeAllDataWithPassword = onWipeAllDataWithPassword,
-                notificationsEnabled = settings.notificationsEnabled,
-                budgetAlertsEnabled = settings.budgetAlertsEnabled,
-                dailyReminderEnabled = settings.dailyReminderEnabled,
-                reminderHour = settings.reminderHour,
-                reminderMinute = settings.reminderMinute,
-                onNotificationsEnabledChange = onNotificationsEnabledChange,
-                onBudgetAlertsEnabledChange = onBudgetAlertsEnabledChange,
-                onDailyReminderChange = onDailyReminderChange,
-                onSendTestNotification = onSendTestNotification,
-                onOpenNotificationsCenter = onOpenNotificationsCenter,
-                voiceFeedbackEnabled = settings.voiceFeedbackEnabled,
-                selectedAiVoiceId = settings.aiVoiceName,
-                isAiSpeaking = isAiSpeaking,
-                isAiSynthesizing = isAiSynthesizing,
-                activeVoiceEngineLabel = activeVoiceEngineLabel,
-                aiVoiceError = aiVoiceError,
-                aiLearnedFactsCount = aiFriendUiState.learnedFacts.size,
-                onVoiceFeedbackEnabledChange = onVoiceFeedbackEnabledChange,
-                onSelectAiVoice = onSelectAiVoice,
-                onPreviewAiVoice = onPreviewAiVoice,
-                onStopAiVoice = onStopAiVoice,
-                onClearAiMemory = onClearAiMemory,
                 recentlyDeletedCount = recentlyDeletedItems.size,
                 onOpenRecentlyDeleted = onOpenRecentlyDeleted
             )
@@ -1397,18 +1361,6 @@ private fun AppDialogsHost(
             isDarkMode = isDark,
             onConfirm = onConfirmDelete,
             onDismiss = onDismissDelete
-        )
-    }
-
-    val showInstallDialog by viewModel.showInstallDialog.collectAsStateWithLifecycle()
-    if (showInstallDialog) {
-        val settings by viewModel.settings.collectAsStateWithLifecycle()
-        val onCloseInstall = remember(viewModel) { { viewModel.showInstallDialog.value = false } }
-        InstallGuideDialog(
-            isOpen = true,
-            onClose = onCloseInstall,
-            language = settings.language,
-            isDarkMode = isDark
         )
     }
 

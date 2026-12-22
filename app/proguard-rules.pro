@@ -6,27 +6,19 @@
     @androidx.room.* <methods>;
 }
 
-# Keep kotlinx.serialization models & companion serializers
--keepattributes *Annotation*, InnerClasses
--dontnote kotlinx.serialization.AnnotationsKt
--keepclassmembers class kotlinx.serialization.json.** {
-    *** Companion;
-}
--keepclasseswithmembers class kotlinx.serialization.json.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
--keep,includedescriptorclasses class com.example.**$$serializer { *; }
--keepclassmembers class com.example.** {
-    *** Companion;
-}
--keepclasseswithmembers class com.example.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
-
-# Keep Firebase Firestore / Auth / AI Logic & Credential Manager data models
--keepattributes Signature, Exceptions
+# Preserve annotations, generic signatures, and data/preference models
+-keepattributes *Annotation*, Signature, InnerClasses, Exceptions
 -keep class com.example.data.** { *; }
+
+# Keep Application and BroadcastReceivers
+-keep class com.example.BikashApplication { *; }
+-keep class com.example.util.DailyReminderReceiver { *; }
+-keep class com.example.util.ReminderRescheduleReceiver { *; }
+
+# OkHttp / TLS optional platform warnings
 -dontwarn javax.annotation.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**

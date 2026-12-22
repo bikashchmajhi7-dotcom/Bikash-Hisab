@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
@@ -71,9 +72,9 @@ data class LocalBackupUiState(
 )
 
 /**
- * Side-by-side Backup | Restore controls:
- * Both Backup (left) and Restore (right) are divided down the center by a vertical line into
- * [ Online | Offline ] — direct clicks start Online or Offline backup/restore with NO mode popup.
+ * Side-by-side Online | Offline controls:
+ * Both Online (left) and Offline (right) are divided down the center by a vertical line into
+ * [ Backup | Restore ] — direct clicks start Online or Offline backup/restore with NO mode popup.
  */
 @Composable
 fun SplitBackupRestoreSection(
@@ -121,6 +122,8 @@ fun SplitBackupRestoreSection(
 
     val onlineLabel = AppStrings.pick(currentLanguage, "Online", "অনলাইন", "ऑनलाइन")
     val offlineLabel = AppStrings.pick(currentLanguage, "Offline", "অফলাইন", "ऑफलाइन")
+    val backupLabel = AppStrings.pick(currentLanguage, "Backup", "ব্যাকআপ", "बैकअप")
+    val restoreLabel = AppStrings.pick(currentLanguage, "Restore", "রিস্টোর", "रीस्टोर")
 
     val lastOfflineLabel = remember(localBackupUiState.lastLocalBackupMillis, currentLanguage) {
         val ts = localBackupUiState.lastLocalBackupMillis ?: return@remember null
@@ -143,56 +146,60 @@ fun SplitBackupRestoreSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 1. BACKUP BOX — divided down the center into Online | Offline (NO popup)
+            // 1. ONLINE BOX — divided down the center into Backup | Restore (NO popup)
             SplitOptionBox(
-                title = AppStrings.pick(currentLanguage, "Backup", "ব্যাকআপ", "बैकअप"),
-                headerIcon = Icons.Default.CloudUpload,
-                onlineIcon = Icons.Default.CloudUpload,
-                onlineLabel = onlineLabel,
-                offlineLabel = offlineLabel,
+                title = onlineLabel,
+                headerIcon = Icons.Default.Cloud,
+                leftLabel = backupLabel,
+                rightLabel = restoreLabel,
+                leftIcon = Icons.Default.CloudUpload,
+                rightIcon = Icons.Default.CloudDownload,
                 headerColor = mintText,
+                leftIconTint = mintText,
+                rightIconTint = textSecondary,
                 borderColor = backupBorderColor,
                 lineColor = lineColor,
                 mintText = mintText,
                 textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                isSignedIn = isSignedIn,
-                isOnlineLoading = isOnlineBackingUp,
-                isOfflineLoading = localBackupUiState.isBackingUp,
+                contentAlpha = if (isSignedIn) 1f else 0.72f,
+                isLeftLoading = isOnlineBackingUp,
+                isRightLoading = isOnlineRestoring,
                 enabled = !anyBusy,
                 isDarkMode = isDarkMode,
-                onOnlineClick = onOnlineBackupClick,
-                onOfflineClick = {
-                    val dateStr = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date())
-                    createBackupLauncher.launch("BikashHisab_Backup_$dateStr.zip")
-                },
-                onlineTestTag = "settings_cloud_backup_button",
-                offlineTestTag = "offline_backup_export_btn",
+                onLeftClick = onOnlineBackupClick,
+                onRightClick = onOnlineRestoreClick,
+                leftTestTag = "settings_cloud_backup_button",
+                rightTestTag = "settings_cloud_restore_button",
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             )
 
-            // 2. RESTORE BOX — divided down the center into Online | Offline (NO popup)
+            // 2. OFFLINE BOX — divided down the center into Backup | Restore (NO popup)
             SplitOptionBox(
-                title = AppStrings.pick(currentLanguage, "Restore", "রিস্টোর", "रीस्टोर"),
-                headerIcon = Icons.Default.CloudDownload,
-                onlineIcon = Icons.Default.CloudDownload,
-                onlineLabel = onlineLabel,
-                offlineLabel = offlineLabel,
+                title = offlineLabel,
+                headerIcon = Icons.Default.CloudOff,
+                leftLabel = backupLabel,
+                rightLabel = restoreLabel,
+                leftIcon = Icons.Default.CloudUpload,
+                rightIcon = Icons.Default.CloudDownload,
                 headerColor = textPrimary,
+                leftIconTint = mintText,
+                rightIconTint = textSecondary,
                 borderColor = restoreBorderColor,
                 lineColor = lineColor,
                 mintText = mintText,
                 textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                isSignedIn = isSignedIn,
-                isOnlineLoading = isOnlineRestoring,
-                isOfflineLoading = localBackupUiState.isRestoring,
+                contentAlpha = 1f,
+                isLeftLoading = localBackupUiState.isBackingUp,
+                isRightLoading = localBackupUiState.isRestoring,
                 enabled = !anyBusy,
                 isDarkMode = isDarkMode,
-                onOnlineClick = onOnlineRestoreClick,
-                onOfflineClick = {
+                onLeftClick = {
+                    val dateStr = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date())
+                    createBackupLauncher.launch("BikashHisab_Backup_$dateStr.zip")
+                },
+                onRightClick = {
                     openRestoreLauncher.launch(
                         arrayOf(
                             "application/zip",
@@ -201,8 +208,8 @@ fun SplitBackupRestoreSection(
                         )
                     )
                 },
-                onlineTestTag = "settings_cloud_restore_button",
-                offlineTestTag = "offline_backup_restore_btn",
+                leftTestTag = "offline_backup_export_btn",
+                rightTestTag = "offline_backup_restore_btn",
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -346,24 +353,26 @@ fun SplitBackupRestoreSection(
 private fun SplitOptionBox(
     title: String,
     headerIcon: ImageVector,
-    onlineIcon: ImageVector,
-    onlineLabel: String,
-    offlineLabel: String,
+    leftLabel: String,
+    rightLabel: String,
+    leftIcon: ImageVector,
+    rightIcon: ImageVector,
     headerColor: Color,
+    leftIconTint: Color,
+    rightIconTint: Color,
     borderColor: Color,
     lineColor: Color,
     mintText: Color,
     textPrimary: Color,
-    textSecondary: Color,
-    isSignedIn: Boolean,
-    isOnlineLoading: Boolean,
-    isOfflineLoading: Boolean,
+    contentAlpha: Float,
+    isLeftLoading: Boolean,
+    isRightLoading: Boolean,
     enabled: Boolean,
     isDarkMode: Boolean,
-    onOnlineClick: () -> Unit,
-    onOfflineClick: () -> Unit,
-    onlineTestTag: String,
-    offlineTestTag: String,
+    onLeftClick: () -> Unit,
+    onRightClick: () -> Unit,
+    leftTestTag: String,
+    rightTestTag: String,
     modifier: Modifier = Modifier
 ) {
     val cardShape = RoundedCornerShape(14.dp)
@@ -407,29 +416,29 @@ private fun SplitOptionBox(
                 .background(lineColor)
         )
 
-        // Split [ Online | Offline ] Row with vertical divider down the center
+        // Split [ Backup | Restore ] Row with vertical divider down the center
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+                .height(IntrinsicSize.Min)
+                .alpha(contentAlpha),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // LEFT HALF: Online
+            // LEFT HALF: Backup
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .alpha(if (isSignedIn) 1f else 0.72f)
-                    .clickable(enabled = enabled, onClick = onOnlineClick)
+                    .clickable(enabled = enabled, onClick = onLeftClick)
                     .padding(horizontal = 3.dp, vertical = 10.dp)
-                    .testTag(onlineTestTag),
+                    .testTag(leftTestTag),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    if (isOnlineLoading) {
+                    if (isLeftLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(12.dp),
                             strokeWidth = 1.6.dp,
@@ -437,15 +446,15 @@ private fun SplitOptionBox(
                         )
                     } else {
                         Icon(
-                            imageVector = onlineIcon,
-                            contentDescription = "$title $onlineLabel",
+                            imageVector = leftIcon,
+                            contentDescription = "$title $leftLabel",
                             modifier = Modifier.size(12.dp),
-                            tint = mintText
+                            tint = leftIconTint
                         )
                     }
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = onlineLabel,
+                        text = leftLabel,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = textPrimary,
@@ -465,21 +474,21 @@ private fun SplitOptionBox(
                     .background(lineColor)
             )
 
-            // RIGHT HALF: Offline
+            // RIGHT HALF: Restore
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clickable(enabled = enabled, onClick = onOfflineClick)
+                    .clickable(enabled = enabled, onClick = onRightClick)
                     .padding(horizontal = 3.dp, vertical = 10.dp)
-                    .testTag(offlineTestTag),
+                    .testTag(rightTestTag),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    if (isOfflineLoading) {
+                    if (isRightLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(12.dp),
                             strokeWidth = 1.6.dp,
@@ -487,15 +496,15 @@ private fun SplitOptionBox(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Default.CloudOff,
-                            contentDescription = "$title $offlineLabel",
+                            imageVector = rightIcon,
+                            contentDescription = "$title $rightLabel",
                             modifier = Modifier.size(12.dp),
-                            tint = textSecondary
+                            tint = rightIconTint
                         )
                     }
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = offlineLabel,
+                        text = rightLabel,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = textPrimary,

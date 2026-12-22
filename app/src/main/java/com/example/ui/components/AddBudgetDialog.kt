@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.QrCode2
@@ -43,9 +46,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -99,6 +104,9 @@ fun AddBudgetDialog(
     val accentUpi = if (isDarkMode) Color(0xFF38BDF8) else Color(0xFF0284C7)
     val trackInactive = if (isDarkMode) Color.White.copy(alpha = 0.16f) else Color(0xFF94A3B8).copy(alpha = 0.30f)
 
+    val context = LocalContext.current
+    val defaultMonthBounds = remember { AppFormatters.getDateBounds("this_month") }
+
     var budgetType by remember { mutableStateOf("monthly") }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var upiAmountText by remember { mutableStateOf("") }
@@ -106,6 +114,29 @@ fun AddBudgetDialog(
     var thresholdSlider by remember { mutableFloatStateOf(75f) }
     var errorText by remember { mutableStateOf("") }
     var categoryDropdownExpanded by remember { mutableStateOf(false) }
+    var isCustomDateRange by remember { mutableStateOf(false) }
+    var customStartDate by remember { mutableStateOf(defaultMonthBounds.startDate) }
+    var customEndDate by remember { mutableStateOf(defaultMonthBounds.endDate) }
+
+    val openDatePicker: (String, (String) -> Unit) -> Unit = remember(context) {
+        { currentIso, onPicked ->
+            val packed = AppFormatters.parseIsoYmdPacked(currentIso)
+                .takeIf { it != 0 }
+                ?: AppFormatters.parseIsoYmdPacked(AppFormatters.getTodayDate())
+            val initY = AppFormatters.packedYear(packed)
+            val initM = (AppFormatters.packedMonth(packed) - 1).coerceIn(0, 11)
+            val initD = AppFormatters.packedDay(packed).coerceIn(1, 31)
+            DatePickerDialog(
+                context,
+                { _, year, month0, day ->
+                    onPicked(AppFormatters.formatIsoYmd(year, month0 + 1, day))
+                },
+                initY,
+                initM,
+                initD
+            ).show()
+        }
+    }
 
     fun formatEditableAmount(value: Double): String {
         if (value <= 0.0) return ""
@@ -113,6 +144,7 @@ fun AddBudgetDialog(
     }
 
     LaunchedEffect(editingBudget) {
+        val monthBounds = AppFormatters.getDateBounds("this_month")
         if (editingBudget != null) {
             budgetType = editingBudget.budgetType
             selectedCategoryId = editingBudget.categoryId
@@ -126,12 +158,21 @@ fun AddBudgetDialog(
                 cashAmountText = ""
             }
             thresholdSlider = editingBudget.warningThreshold.toFloat()
+            val hasSavedBounds = editingBudget.periodStart.isNotBlank() && editingBudget.periodEnd.isNotBlank()
+            val differsFromMonth = hasSavedBounds &&
+                (editingBudget.periodStart != monthBounds.startDate || editingBudget.periodEnd != monthBounds.endDate)
+            isCustomDateRange = differsFromMonth
+            customStartDate = editingBudget.periodStart.ifBlank { monthBounds.startDate }
+            customEndDate = editingBudget.periodEnd.ifBlank { monthBounds.endDate }
         } else {
             budgetType = "monthly"
             selectedCategoryId = null
             upiAmountText = ""
             cashAmountText = ""
             thresholdSlider = 75f
+            isCustomDateRange = false
+            customStartDate = monthBounds.startDate
+            customEndDate = monthBounds.endDate
         }
         errorText = ""
     }
@@ -321,6 +362,161 @@ fun AddBudgetDialog(
                                 )
                             }
                         }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Budget Period Selector: This Month vs Custom Date
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = AppStrings.pick(language, "Budget Period", "বাজেটের সময়কাল", "बजट अवधि"),
+                        color = textBody,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (!isCustomDateRange) {
+                        Text(
+                            text = "${AppFormatters.formatIsoYmdToDdMmYyyy(defaultMonthBounds.startDate)} → ${AppFormatters.formatIsoYmdToDdMmYyyy(defaultMonthBounds.endDate)}",
+                            color = textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    } else {
+                        val normStart = minOf(customStartDate, customEndDate)
+                        val normEnd = maxOf(customStartDate, customEndDate)
+                        val dayCount = ((AppFormatters.daysBetweenIsoDates(normStart, normEnd) ?: 0) + 1).coerceAtLeast(1)
+                        Text(
+                            text = AppStrings.pick(language, "$dayCount days", "$dayCount দিন", "$dayCount दिन"),
+                            color = accentGreen,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassInset(isDarkMode, RoundedCornerShape(14.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val thisMonthPeriodAlpha = animateFloatAsState(
+                        targetValue = if (!isCustomDateRange) 1f else 0f,
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                        label = "budget_period_month_alpha"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(AddBudgetToggleShape11)
+                            .drawBehind {
+                                val a = thisMonthPeriodAlpha.value
+                                if (a > 0.01f) {
+                                    drawRect(brush = AddBudgetToggleGradient, alpha = a)
+                                }
+                            }
+                            .clickable {
+                                isCustomDateRange = false
+                                errorText = ""
+                            }
+                            .padding(vertical = 9.dp)
+                            .testTag("budget_period_monthly"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = AppStrings.pick(language, "This Month", "চলতি মাস", "इस माह"),
+                            fontWeight = if (!isCustomDateRange) FontWeight.Bold else FontWeight.Medium,
+                            color = if (!isCustomDateRange) Color(0xFF062322) else textSecondary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+
+                    val customPeriodAlpha = animateFloatAsState(
+                        targetValue = if (isCustomDateRange) 1f else 0f,
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                        label = "budget_period_custom_alpha"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(AddBudgetToggleShape11)
+                            .drawBehind {
+                                val a = customPeriodAlpha.value
+                                if (a > 0.01f) {
+                                    drawRect(brush = AddBudgetToggleGradient, alpha = a)
+                                }
+                            }
+                            .clickable {
+                                isCustomDateRange = true
+                                errorText = ""
+                            }
+                            .padding(vertical = 9.dp)
+                            .testTag("budget_period_custom"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = AppStrings.pick(language, "Custom Date", "কাস্টম তারিখ", "कस्टम तिथि"),
+                            fontWeight = if (isCustomDateRange) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isCustomDateRange) Color(0xFF062322) else textSecondary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                }
+
+                if (isCustomDateRange) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        BudgetDatePickerButton(
+                            label = AppStrings.pick(language, "From", "শুরু", "से"),
+                            displayDate = AppFormatters.formatIsoYmdToDdMmYyyy(customStartDate),
+                            accentColor = accentGreen,
+                            isDarkMode = isDarkMode,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onClick = {
+                                openDatePicker(customStartDate) { picked ->
+                                    customStartDate = picked
+                                    if (picked > customEndDate) {
+                                        customEndDate = picked
+                                    }
+                                    errorText = ""
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("budget_custom_start_date")
+                        )
+                        BudgetDatePickerButton(
+                            label = AppStrings.pick(language, "To", "শেষ", "तक"),
+                            displayDate = AppFormatters.formatIsoYmdToDdMmYyyy(customEndDate),
+                            accentColor = accentGreen,
+                            isDarkMode = isDarkMode,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onClick = {
+                                openDatePicker(customEndDate) { picked ->
+                                    customEndDate = picked
+                                    if (picked < customStartDate) {
+                                        customStartDate = picked
+                                    }
+                                    errorText = ""
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("budget_custom_end_date")
+                        )
                     }
                 }
 
@@ -579,15 +775,22 @@ fun AddBudgetDialog(
                                     return@clickable
                                 }
 
-                                val bounds = AppFormatters.getDateBounds("this_month")
+                                val (periodStart, periodEnd) = if (isCustomDateRange) {
+                                    val s = minOf(customStartDate, customEndDate)
+                                    val e = maxOf(customStartDate, customEndDate)
+                                    s to e
+                                } else {
+                                    val bounds = AppFormatters.getDateBounds("this_month")
+                                    bounds.startDate to bounds.endDate
+                                }
                                 onSave(
                                     budgetType,
                                     selectedCategoryId,
                                     totalAmt,
                                     upiAmt,
                                     cashAmt,
-                                    bounds.startDate,
-                                    bounds.endDate,
+                                    periodStart,
+                                    periodEnd,
                                     thresholdSlider.roundToInt(),
                                     editingBudget?.id
                                 )
@@ -607,5 +810,57 @@ fun AddBudgetDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BudgetDatePickerButton(
+    label: String,
+    displayDate: String,
+    accentColor: Color,
+    isDarkMode: Boolean,
+    textPrimary: Color,
+    textSecondary: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .minimumInteractiveComponentSize()
+            .liquidGlassPill(
+                isDarkMode = isDarkMode,
+                shape = RoundedCornerShape(14.dp),
+                isSelected = false
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = textSecondary,
+                maxLines = 1
+            )
+            Text(
+                text = displayDate,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Icon(
+            imageVector = Icons.Default.CalendarMonth,
+            contentDescription = label,
+            tint = accentColor,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }

@@ -160,7 +160,11 @@ private data class FloatingBudgetCardState(
     val cashRemainingText: String,
     val cashProgressRatio: Float,
     val cashProgressColor: Color,
-    val cashIsOver: Boolean
+    val cashIsOver: Boolean,
+    val isCustomPeriod: Boolean = false,
+    val customRangeShort: String = "",
+    val daysRemainingValue: Int = 1,
+    val isPeriodEnded: Boolean = false
 )
 
 @Composable
@@ -293,7 +297,17 @@ private fun BudgetsFloatingWindowContent(
             val ceiling = budget.amount
             val remaining = ceiling - spent
             val pct = if (ceiling > 0) ((spent / ceiling) * 100).roundToInt() else 0
-            val dailyLimit = if (remaining > 0) remaining / daysRemaining.toDouble() else 0.0
+            val monthBounds = AppFormatters.getDateBounds("this_month")
+            val isCustomPeriod = hasPeriod &&
+                (budget.periodStart != monthBounds.startDate || budget.periodEnd != monthBounds.endDate)
+            val rawDaysToEnd = if (hasPeriod) {
+                AppFormatters.daysBetweenIsoDates(AppFormatters.getTodayDate(), budget.periodEnd)
+            } else null
+            val budgetDaysRemaining = when {
+                isCustomPeriod && rawDaysToEnd != null -> rawDaysToEnd.coerceAtLeast(1)
+                else -> daysRemaining
+            }
+            val dailyLimit = if (remaining > 0) remaining / budgetDaysRemaining.toDouble() else 0.0
             val category = budget.categoryId?.let { categoryMap[it] }
 
             val hasSplit = budget.upiAmount > 0.0 || budget.cashAmount > 0.0
@@ -339,18 +353,45 @@ private fun BudgetsFloatingWindowContent(
             }
 
             val title = if (isMonthly) {
-                if (isBn) "সামগ্রিক মাসিক বাজেট" else if (isHi) "मासिक कुल बजट" else "Overall Monthly Budget"
+                if (isCustomPeriod) {
+                    AppStrings.pick(language, "Overall Custom Budget", "সামগ্রিক কাস্টম বাজেট", "कस्टम कुल बजट")
+                } else {
+                    if (isBn) "সামগ্রিক মাসিক বাজেট" else if (isHi) "मासिक कुल बजट" else "Overall Monthly Budget"
+                }
             } else {
                 if (isBn) (category?.nameBn ?: category?.name ?: "ক্যাটাগরি বাজেট")
                 else (category?.name ?: "Category Budget")
             }
 
-            val subtitle = AppStrings.pick(
-                language,
-                "This Month's Expenses (Days left: $daysRemaining)",
-                "চলতি মাসের খরচ ($daysRemaining দিন বাকি)",
-                "इस माह का खर्च ($daysRemaining दिन शेष)"
-            )
+            val isPeriodEnded = isCustomPeriod && rawDaysToEnd != null && rawDaysToEnd < 0
+            val rangeLabel = if (hasPeriod) {
+                "${AppFormatters.formatDateDisplay(budget.periodStart)} → ${AppFormatters.formatDateDisplay(budget.periodEnd)}"
+            } else ""
+
+            val subtitle = if (isCustomPeriod) {
+                if (isPeriodEnded) {
+                    AppStrings.pick(
+                        language,
+                        "$rangeLabel (Ended)",
+                        "$rangeLabel (সময় শেষ)",
+                        "$rangeLabel (समाप्त)"
+                    )
+                } else {
+                    AppStrings.pick(
+                        language,
+                        "$rangeLabel ($budgetDaysRemaining days left)",
+                        "$rangeLabel ($budgetDaysRemaining দিন বাকি)",
+                        "$rangeLabel ($budgetDaysRemaining दिन शेष)"
+                    )
+                }
+            } else {
+                AppStrings.pick(
+                    language,
+                    "This Month's Expenses (Days left: $daysRemaining)",
+                    "চলতি মাসের খরচ ($daysRemaining দিন বাকি)",
+                    "इस माह का खर्च ($daysRemaining दिन शेष)"
+                )
+            }
 
             val icon = if (isMonthly) {
                 Icons.Default.MailOutline
@@ -420,15 +461,30 @@ private fun BudgetsFloatingWindowContent(
                 cashRemainingText = cashRemainingText,
                 cashProgressRatio = (cashPct / 100f).coerceIn(0f, 1f),
                 cashProgressColor = cashColor,
-                cashIsOver = cashRemaining < 0.0
+                cashIsOver = cashRemaining < 0.0,
+                isCustomPeriod = isCustomPeriod,
+                customRangeShort = rangeLabel,
+                daysRemainingValue = if (isPeriodEnded) 0 else budgetDaysRemaining,
+                isPeriodEnded = isPeriodEnded
             )
         }
     }
 
-    val filteredCards = remember(allBudgetCards, selectedTab) {
+    val customCards = remember(allBudgetCards) { allBudgetCards.filter { it.isCustomPeriod } }
+    val hasCustomTab = remember(allBudgetCards, customCards) {
+        val overallCustom = allBudgetCards.any { it.budget.budgetType == "monthly" && it.isCustomPeriod }
+        val noOverall = allBudgetCards.none { it.budget.budgetType == "monthly" }
+        overallCustom || (noOverall && customCards.isNotEmpty())
+    }
+
+    val filteredCards = remember(allBudgetCards, selectedTab, hasCustomTab) {
         when (selectedTab) {
             BudgetFilterTab.ALL -> allBudgetCards
-            BudgetFilterTab.MONTHLY -> allBudgetCards.filter { it.budget.budgetType == "monthly" }
+            BudgetFilterTab.MONTHLY -> if (hasCustomTab) {
+                allBudgetCards.filter { it.isCustomPeriod }
+            } else {
+                allBudgetCards.filter { it.budget.budgetType == "monthly" }
+            }
             BudgetFilterTab.CATEGORY -> allBudgetCards.filter { it.budget.budgetType != "monthly" }
         }
     }
@@ -493,12 +549,46 @@ private fun BudgetsFloatingWindowContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val headerSubtext = remember(budgets.size, allBudgetCards, customCards, daysRemaining, language) {
+                        val overallCustom = allBudgetCards.firstOrNull { it.budget.budgetType == "monthly" && it.isCustomPeriod }
+                        val singleOrAllCustom = customCards.firstOrNull()?.takeIf { customCards.size == allBudgetCards.size }
+                        val focusCustom = overallCustom ?: singleOrAllCustom
+                        when {
+                            focusCustom != null -> {
+                                val tail = if (focusCustom.isPeriodEnded) {
+                                    AppStrings.pick(language, "Ended", "সময় শেষ", "समाप्त")
+                                } else {
+                                    AppStrings.pick(
+                                        language,
+                                        "${focusCustom.daysRemainingValue}d left",
+                                        "${focusCustom.daysRemainingValue} দিন বাকি",
+                                        "${focusCustom.daysRemainingValue} दिन शेष"
+                                    )
+                                }
+                                AppStrings.pick(
+                                    language,
+                                    "${budgets.size} active · ${focusCustom.customRangeShort} ($tail)",
+                                    "${budgets.size}টি বাজেট · ${focusCustom.customRangeShort} ($tail)",
+                                    "${budgets.size} बजट · ${focusCustom.customRangeShort} ($tail)"
+                                )
+                            }
+                            customCards.isNotEmpty() -> {
+                                AppStrings.pick(
+                                    language,
+                                    "${budgets.size} active · ${customCards.size} custom",
+                                    "${budgets.size}টি বাজেট · ${customCards.size}টি কাস্টম",
+                                    "${budgets.size} बजट · ${customCards.size} कस्टम"
+                                )
+                            }
+                            else -> when {
+                                isBn -> "${budgets.size}টি বাজেট · $daysRemaining দিন বাকি"
+                                isHi -> "${budgets.size} बजट · $daysRemaining दिन शेष"
+                                else -> "${budgets.size} active · $daysRemaining days left"
+                            }
+                        }
+                    }
                     Text(
-                        text = when {
-                            isBn -> "${budgets.size}টি বাজেট · ${daysRemaining} দিন বাকি"
-                            isHi -> "${budgets.size} बजट · ${daysRemaining} दिन शेष"
-                            else -> "${budgets.size} active · $daysRemaining days left"
-                        },
+                        text = headerSubtext,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = accentEmerald,
@@ -541,7 +631,11 @@ private fun BudgetsFloatingWindowContent(
                 testTag = "budgets_tab_all"
             )
             BudgetTabPill(
-                label = if (isBn) "মাসিক" else if (isHi) "मासिक" else "Monthly",
+                label = if (hasCustomTab) {
+                    AppStrings.pick(language, "Custom", "কাস্টম", "कस्टम")
+                } else {
+                    if (isBn) "মাসিক" else if (isHi) "मासिक" else "Monthly"
+                },
                 icon = Icons.Default.CalendarMonth,
                 selected = selectedTab == BudgetFilterTab.MONTHLY,
                 isDarkMode = isDarkMode,
@@ -684,8 +778,15 @@ private fun BudgetsFloatingWindowContent(
 
     budgetPendingDelete?.let { budget ->
         val isMonthly = budget.budgetType == "monthly"
+        val monthBounds = AppFormatters.getDateBounds("this_month")
+        val isCustom = budget.periodStart.isNotBlank() && budget.periodEnd.isNotBlank() &&
+            (budget.periodStart != monthBounds.startDate || budget.periodEnd != monthBounds.endDate)
         val categoryName = budget.categoryId?.let { categoryMap[it]?.name } ?: "Category"
-        val targetName = if (isMonthly) "Overall Monthly Budget" else "$categoryName Budget"
+        val targetName = when {
+            isMonthly && isCustom -> "Overall Custom Budget"
+            isMonthly -> "Overall Monthly Budget"
+            else -> "$categoryName Budget"
+        }
 
         Dialog(onDismissRequest = { budgetPendingDelete = null }) {
             Column(
@@ -833,15 +934,40 @@ private fun FloatingBudgetCardItem(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = state.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = state.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (state.isCustomPeriod) {
+                        Box(
+                            modifier = Modifier
+                                .liquidGlassPill(
+                                    isDarkMode = isDarkMode,
+                                    shape = RoundedCornerShape(6.dp),
+                                    isSelected = true,
+                                    accentColor = MintPrimary
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = AppStrings.pick(language, "Custom", "কাস্টম", "कस्टम"),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDarkMode) MintPrimary else Color(0xFF047857)
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = state.subtitle,
